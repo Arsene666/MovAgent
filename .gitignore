@@ -1,0 +1,36 @@
+# Environnement Python
+venv/
+venv_dashboard/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Variables d'environnement
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ngrok
+ngrok.exe
+ngrok
+
+# Fichiers temporaires
+*.tmp
+*.bak
