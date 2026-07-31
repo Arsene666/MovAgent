@@ -41,7 +41,7 @@ Commandes disponibles :
   create "<nom du garage>"
       Crée un assistant depuis le template. N'importe pas le numéro.
 
-  setup-garage "<nom>" <twilio_number> [<city>] [<credits>]
+  setup-garage "<nom>" <twilio_number> <garage_id> [<city>] [<credits>]
       Configure un garage complet en une seule commande :
         1. Importe le numéro Twilio dans Vapi
         2. Crée l'assistant depuis le template
@@ -67,7 +67,7 @@ Exemples :
   python -m vapi_manager update-fm prompts/first_message.txt
   python -m vapi_manager update-one 3e0f0f82 --prompt prompts/system_prompt.md
   python -m vapi_manager create "Garage Dupont"
-  python -m vapi_manager setup-garage "Garage Martin" +33123456789 "Paris 11e" 10
+  python -m vapi_manager setup-garage "Garage Martin" +33123456789 185 "Paris 11e" 10
   python -m vapi_manager rename 3e0f0f82 "MovAgent_Garage_Martin"
   python -m vapi_manager delete 3e0f0f82
   python -m vapi_manager compare
@@ -143,7 +143,7 @@ def main():
     # ── setup-garage ──
     elif cmd == "setup-garage":
         if len(sys.argv) < 5:
-            print('Usage : python -m vapi_manager setup-garage "Nom" +33XXXXXXXXX ["Ville"] [credits]')
+            print('Usage : python -m vapi_manager setup-garage "Nom" +33XXXXXXXXX <garage_id> ["Ville"] [credits]')
             sys.exit(1)
             
         garage_name = sys.argv[2]

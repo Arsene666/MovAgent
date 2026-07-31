@@ -18,6 +18,7 @@ VAPI_API_KEY          = os.getenv("VAPI_API_KEY", "")
 TEMPLATE_ASSISTANT_ID = os.getenv("TEMPLATE_ASSISTANT_ID", "")
 TWILIO_ACCOUNT_SID    = os.getenv("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN     = os.getenv("TWILIO_AUTH_TOKEN", "")
+MOVALIB_API_KEY       = os.getenv("MOVALIB_API_KEY", "")
 
 # ── URLs ──
 VAPI_BASE_URL = "https://api.vapi.ai"

@@ -36,6 +36,7 @@ dashboard_movalib/
 ├── dashboard_movalib_v3.html      ← Interface du dashboard (Chart.js)
 ├── .env                           ← Clés API (ne jamais committer)
 ├── .env.example                   ← Modèle du fichier .env
+├── .gitignore                     ← Fichiers exclus du dépôt Git
 ├── requirements.txt               ← Dépendances Python
 └── README.md
 ```
@@ -44,7 +45,7 @@ dashboard_movalib/
 
 ## Installation
 
-### 1. Créer et activer l'environnement virtuel
+### 1. Cloner le dépôt et activer l'environnement virtuel
 
 ```bash
 python -m venv venv
@@ -75,6 +76,7 @@ VAPI_API_KEY=votre_cle_api_vapi
 TEMPLATE_ASSISTANT_ID=id_du_movagent_de_base
 TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 TWILIO_AUTH_TOKEN=votre_auth_token_twilio
+MOVALIB_API_KEY=votre_cle_api_movalib
 ASSISTANT_ID=id_assistant_pour_les_tests
 ANTHROPIC_API_KEY=votre_cle_anthropic   # optionnel, pour les tests LLM
 ```
@@ -96,16 +98,21 @@ http://localhost:8001
 ```
 
 Le dashboard affiche en temps réel pour chaque garage : appels, RDV confirmés,
-taux de succès, consommation de crédits, numéros fréquents et historique des appels.
+consommation de crédits et historique des appels sur la période choisie.
 Les graphiques sont générés avec Chart.js (chargé via CDN, pas d'installation requise).
+
+### Filtrage par période
+
+Le dashboard dispose d'un sélecteur de dates permettant de choisir une plage personnalisée.
+Le plan Vapi actuel couvre les 14 derniers jours d'historique maximum.
 
 ### Endpoints disponibles
 
 | Endpoint | Description |
 |---|---|
 | `GET /` | Sert le dashboard HTML |
-| `GET /api/garages` | Stats de tous les garages |
-| `GET /api/garage/{twilio}` | Détail d'un garage |
+| `GET /api/garages?date_debut=&date_fin=` | Stats de tous les garages sur la période |
+| `GET /api/garage/{twilio}?date_debut=&date_fin=` | Détail d'un garage |
 | `GET /api/alerts` | Alertes actives |
 | `GET /api/health` | Vérification de la configuration |
 
@@ -113,12 +120,12 @@ Les graphiques sont générés avec Chart.js (chargé via CDN, pas d'installatio
 
 | Couleur | Condition | Action |
 |---|---|---|
-| 🟢 Vert | < 60% du budget | Normal |
-| 🟡 Jaune | 60–79% | À surveiller |
-| 🔴 Rouge | ≥ 80% | Recharger sur dashboard.vapi.ai |
+| Vert | < 60% du budget | Normal |
+| Jaune | 60–79% | À surveiller |
+| Rouge | ≥ 80% | Recharger sur dashboard.vapi.ai |
 
 ```
-% consommé = (coût total appels semaine en $) / (credits_semaine en $) × 100
+% consommé = (coût total appels période en $) / (credits_semaine en $) × 100
 ```
 
 ---
@@ -144,11 +151,11 @@ python -m vapi_manager compare
 
 ```bash
 # Configurer un garage complet en une seule commande
-# (importe le numéro Twilio, crée l'assistant, assigne, ajoute dans garages.json)
-python -m vapi_manager setup-garage "Garage Martin" +33123456789 "Paris 11e" 10
+# (importe le numéro Twilio, crée l'assistant et son tool dédié, assigne, ajoute dans garages.json)
+python -m vapi_manager setup-garage "Garage Martin" +33123456789 <garage_id> "Paris 11e" 10
 
 # Créer uniquement un assistant sans importer de numéro
-python -m vapi_manager create "Garage Dupont"
+python -m vapi_manager create "Garage Dupont" <garage_id>
 ```
 
 ### Mettre à jour
@@ -175,7 +182,7 @@ python -m vapi_manager rename <id> "Nouveau nom"
 ### Supprimer
 
 ```bash
-# Supprime l'assistant dans Vapi, dissocie le numéro et supprime dans garages.json
+# Supprime l'assistant, son tool dédié, dissocie le numéro et supprime dans garages.json
 python -m vapi_manager delete <id>
 ```
 
@@ -187,16 +194,16 @@ Les fichiers `prompts/` sont la source de vérité pour le comportement de l'age
 
 | Fichier | Rôle |
 |---|---|
-| `prompts/system_prompt.md` | Instructions complètes de l'agent — contient `{garage_name}` |
+| `prompts/system_prompt.md` | Instructions complètes de l'agent — contient `{garage_name}` et `{garage_id}` |
 | `prompts/first_message.txt` | Message d'accueil — contient `{garage_name}` |
 
-`{garage_name}` est automatiquement remplacé par le vrai nom du garage à la création
-et au déploiement.
+`{garage_name}` et `{garage_id}` sont automatiquement remplacés par les vraies valeurs
+à la création et au déploiement.
 
 **Workflow de mise à jour du prompt :**
 
 ```bash
-# 1. Éditer prompts/system_prompt.md
+# 1. Editer prompts/system_prompt.md
 # 2. Déployer sur tous les assistants
 python -m vapi_manager update-prompt prompts/system_prompt.md
 # 3. Vérifier la cohérence
@@ -215,6 +222,7 @@ python -m vapi_manager compare
     "twilio": "+33123456789",
     "name": "Garage Martin",
     "city": "Paris 11e",
+    "garage_id": "185",
     "phone_number_id": "uuid-du-numero-dans-vapi",
     "credits_semaine": 10
   }
@@ -226,8 +234,18 @@ python -m vapi_manager compare
 | `twilio` | Numéro de téléphone au format international |
 | `name` | Nom affiché sur le dashboard |
 | `city` | Ville affichée sur le dashboard |
-| `phone_number_id` | UUID du numéro dans Vapi (Phone Numbers → cliquer sur le numéro) |
+| `garage_id` | ID du garage dans l'API Movalib — injecté dans les URLs des tools POST |
+| `phone_number_id` | UUID du numéro dans Vapi |
 | `credits_semaine` | Budget hebdomadaire en dollars ($) |
+
+### Architecture des tools
+
+Chaque assistant dispose de deux types de tools :
+
+| Type | Tools | Partage |
+|---|---|---|
+| GET | getPrestaDescription, getPrestaAvailibility, getPrestaOperation, getSlots | Partagés entre tous les garages |
+| POST | sendAppointment | Dédié par garage (URL avec `garage_id` hardcodé) |
 
 ### Ajouter un garage
 
@@ -235,12 +253,12 @@ python -m vapi_manager compare
 # 1. Acheter le numéro sur Twilio (manuel)
 
 # 2. Tout le reste est automatique
-python -m vapi_manager setup-garage "Garage Martin" +33123456789 "Paris 11e" 10
+python -m vapi_manager setup-garage "Garage Martin" +33123456789 185 "Paris 11e" 10
 
 # 3. Vérifier
 python -m vapi_manager list
 
-# 4. Étape manuelle restante :
+# 4. Etape manuelle restante :
 #    Demander au garage de configurer le renvoi d'appel
 #    sur non-réponse vers son numéro Twilio
 ```
@@ -248,12 +266,25 @@ python -m vapi_manager list
 ### Supprimer un garage
 
 ```bash
-# Tout est automatique (Vapi + garages.json)
+# Tout est automatique (tool dédié Vapi + assistant + garages.json)
 python -m vapi_manager delete <id>
 
-# Étape manuelle restante :
+# Etape manuelle restante :
 # Demander au garage de désactiver le renvoi d'appel
 ```
+
+---
+
+## IPs statiques Vapi
+
+Chaque assistant est créé avec `staticIpAddressesEnabled: true`.
+Les requêtes sortantes vers l'API Movalib proviennent du bloc CIDR :
+
+```
+167.150.224.0/23
+```
+
+Ce bloc doit être whitelisté côté API Movalib (CloudFront) pour que les tool calls fonctionnent.
 
 ---
 
@@ -306,6 +337,18 @@ python tests/run_tests.py
 
 ## Variables de configuration
 
+### `.env`
+
+| Variable | Description |
+|---|---|
+| `VAPI_API_KEY` | Clé API Vapi — dashboard.vapi.ai → API Keys |
+| `TEMPLATE_ASSISTANT_ID` | ID de l'assistant de base utilisé comme modèle |
+| `TWILIO_ACCOUNT_SID` | Account SID Twilio — commence par AC |
+| `TWILIO_AUTH_TOKEN` | Auth Token Twilio |
+| `MOVALIB_API_KEY` | Clé d'authentification API Movalib |
+| `ASSISTANT_ID` | ID de l'assistant à tester (tests automatisés) |
+| `ANTHROPIC_API_KEY` | Clé Anthropic — optionnel, pour les tests LLM |
+
 ### `backend/config.py`
 
 | Variable | Défaut | Description |
@@ -314,7 +357,7 @@ python tests/run_tests.py
 | `SEUIL_JAUNE` | 60 | % déclenchant l'alerte jaune |
 | `SEUIL_FREQ` | 5 | Appels pour marquer un numéro "fréquent" |
 | `SEUIL_FREQ_MIN` | 2 | Appels minimum pour apparaître dans la liste |
-| `JOURS_HISTORIQUE` | 7 | Fenêtre glissante d'analyse en jours |
+| `JOURS_HISTORIQUE` | 7 | Fenêtre glissante d'analyse par défaut en jours |
 | `MAX_APPELS_RECENTS` | 10 | Appels récents affichés dans le détail |
 
 ### `vapi_manager/config.py`
@@ -325,6 +368,7 @@ python tests/run_tests.py
 | `SYSTEM_PROMPT_FILE` | Chemin vers `prompts/system_prompt.md` |
 | `FIRST_MESSAGE_FILE` | Chemin vers `prompts/first_message.txt` |
 | `GARAGES_FILE` | Chemin vers `garages.json` |
+| `MOVALIB_API_KEY` | Clé injectée dans les headers des tools POST |
 
 ---
 
@@ -333,6 +377,9 @@ python tests/run_tests.py
 **Le dashboard affiche "Impossible de charger les données"**
 → Vérifier que le serveur tourne sur le port 8001
 → Vérifier que `VAPI_API_KEY` est dans `.env`
+
+**Erreur 400 sur la période sélectionnée dans le dashboard**
+→ Le plan Vapi couvre uniquement les 14 derniers jours — ajuster la date de début
 
 **`phone_number_id_set: false` dans `/api/health`**
 → Relancer `setup-garage` ou mettre à jour manuellement `garages.json`
@@ -345,6 +392,9 @@ python tests/run_tests.py
 
 **`setup-garage` échoue sur l'import du numéro**
 → Vérifier `TWILIO_ACCOUNT_SID` et `TWILIO_AUTH_TOKEN` dans `.env`
+
+**Tool calls bloqués par l'API Movalib**
+→ Vérifier que le bloc `167.150.224.0/23` est whitelisté dans CloudFront
 
 **Tests : erreur 402 sur Vapi Chat**
 → Enregistrer un moyen de paiement sur dashboard.vapi.ai → Billing

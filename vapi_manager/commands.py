@@ -69,23 +69,6 @@ def _build_model_with_prompt(assistant: dict, nouveau_prompt: str) -> dict:
     return {**model, "messages": nouvelles}
 
 
-
-
-def _inject_tools_post(template: dict, garage_id: str) -> list:
-    import json
-    tools_raw = json.dumps(template.get("model", {}).get("tools", []))
-    tools = json.loads(tools_raw)
-    print(f"   Nombre de tools : {len(tools)}")
-    for tool in tools:
-        server = tool.get("server", {})
-        method = server.get("method", "GET").upper()
-        print(f"   Tool : {tool.get('function', {}).get('name')} - methode : {method}")
-        if method == "POST":
-            if "url" in server:
-                server["url"] = server["url"].replace("{{garageId}}", garage_id)
-                print(f"   URL injectee : {server['url']}")
-    return tools
-
 def _confirmer(question: str) -> bool:
     """Demande une confirmation à l'utilisateur."""
     rep = input(f"{question} (oui/non) : ").strip().lower()
@@ -274,14 +257,10 @@ def cmd_create(garage_name: str, garage_id: str):
         print("Annulé.\n")
         return
 
-    template = get_assistant(TEMPLATE_ASSISTANT_ID)
-    prompt   = _inject(load_default_prompt(), garage_name, garage_id)
-    fm       = _inject(load_default_first_message(), garage_name)
-
+    template       = get_assistant(TEMPLATE_ASSISTANT_ID)
+    prompt         = _inject(load_default_prompt(), garage_name, garage_id)
+    fm             = _inject(load_default_first_message(), garage_name)
     model_payload = _build_model_with_prompt(template, prompt)
-    tools_post    = _inject_tools_post(template, garage_id)
-    if tools_post:
-        model_payload["tools"] = tools_post
 
     payload = {
         "name":                  nom_assistant,
@@ -356,7 +335,7 @@ def cmd_delete(assistant_id: str):
     # ── Étape 2 - Supprimer l'assistant dans Vapi ──
     try:
         delete_assistant(assistant_id)
-        print(f"  Assistant supprimé dans Vapi")
+        print(f"  Assistant supprime dans Vapi")
     except Exception as e:
         print(f"  Erreur suppression Vapi : {e}")
         return
@@ -504,14 +483,10 @@ def cmd_setup_garage(
     # ── Étape 2 - Créer l'assistant depuis le template ──
     print(f"\n  [2/4] Création de l'assistant...")
     try:
-        template = get_assistant(TEMPLATE_ASSISTANT_ID)
-        prompt   = _inject(load_default_prompt(), garage_name, garage_id)
-        fm       = _inject(load_default_first_message(), garage_name)
-
+        template       = get_assistant(TEMPLATE_ASSISTANT_ID)
+        prompt         = _inject(load_default_prompt(), garage_name, garage_id)
+        fm             = _inject(load_default_first_message(), garage_name)
         model_payload = _build_model_with_prompt(template, prompt)
-        tools_post    = _inject_tools_post(template, garage_id)
-        if tools_post:
-            model_payload["tools"] = tools_post
 
         payload = {
             "name":                  nom_assistant,

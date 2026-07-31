@@ -104,6 +104,7 @@ def import_twilio_number(
         "number": twilio_number,
         "twilioAccountSid": twilio_account_sid,
         "twilioAuthToken": twilio_auth_token,
+        "smsEnabled": False,
     }
     if label:
         payload["name"] = label
