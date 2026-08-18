@@ -219,7 +219,7 @@ python -m vapi_manager compare
 ```json
 [
   {
-    "twilio": "+33123456789",
+    "twilio": "+33xxxxxxxxx",
     "name": "Garage Martin",
     "city": "Paris 11e",
     "garage_id": "185",

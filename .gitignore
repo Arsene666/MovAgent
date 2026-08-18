@@ -34,3 +34,5 @@ ngrok
 # Fichiers temporaires
 *.tmp
 *.bak
+*.json
+dashboard_backend.py
