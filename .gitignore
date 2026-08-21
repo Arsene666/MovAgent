@@ -36,3 +36,4 @@ ngrok
 *.bak
 *.json
 dashboard_backend.py
+garages_locale.json

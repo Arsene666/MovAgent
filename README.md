@@ -144,7 +144,7 @@ python -m vapi_manager compare
 
 ```bash
 # Configure un garage complet en une seule commande
-python -m vapi_manager setup-garage "Garage Martin" +33123456789 185 "Paris 11e" 20
+python -m vapi_manager setup-garage "Garage Martin" +33xxxxxxxxx 185 "Paris 11e" 20
 
 # Crée uniquement un assistant sans numéro
 python -m vapi_manager create "Garage Dupont" 185
@@ -189,7 +189,7 @@ python -m vapi_manager delete <id>
 ```json
 [
   {
-    "twilio":          "+33123456789",
+    "twilio":          "+33xxxxxxxxx",
     "name":            "Garage Martin",
     "city":            "Paris 11e",
     "garage_id":       "185",
@@ -221,7 +221,7 @@ python -m vapi_manager delete <id>
 ```bash
 # 1. Acheter le numéro sur Twilio (manuel)
 # 2. Tout le reste est automatique
-python -m vapi_manager setup-garage "Garage Martin" +33123456789 185 "Paris 11e" 20
+python -m vapi_manager setup-garage "Garage Martin" +33xxxxxxxxx 185 "Paris 11e" 20
 # 3. Demander au garage de configurer le renvoi d'appel sur non-réponse
 ```
 

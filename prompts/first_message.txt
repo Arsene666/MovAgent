@@ -1,1 +1,1 @@
-Bonjour… Vous êtes bien au {garage_name}… Je m'appelle Lucie, je suis votre assistante virtuelle… Qu'est ce que je peux faire pour vous?
+Bonjour… vous êtes bien au {garage_name}. Je m'appelle Lucie, je suis votre assistante virtuelle — qu'est-ce que je peux faire pour vous ?

@@ -1,14 +1,14 @@
 [
   {
-    "twilio": "+33162290414",
+    "twilio": "+33xxxxxxxxx",
     "name": "Garage Dupont",
     "city": "Paris 11e",
-    "phone_number_id": "ce1e980d-e3cf-4343-9bae-44fcdbba3476",
+    "phone_number_id": "",
     "credits": 20,
-    "assistant_id":"dee74ce6-8c38-47f1-87b3-b49a126da028",
+    "assistant_id":"",
     "periode_debut": "2026-08-16",
     "periode_fin": "2026-09-30",
     "garage_id": "185",
-    "actif":           true
+    "actif": true
   }
 ]
