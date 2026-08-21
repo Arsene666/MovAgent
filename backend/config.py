@@ -12,37 +12,30 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 # ── Clés API ──
-VAPI_API_KEY  = os.getenv("VAPI_API_KEY", "")
-VAPI_BASE_URL = "https://api.vapi.ai"
+VAPI_API_KEY        = os.getenv("VAPI_API_KEY", "")
+VAPI_BASE_URL       = "https://api.vapi.ai"
 
 # ── Fichiers ──
-# os.path.dirname(__file__) = dossier backend/
-# ".." remonte à la racine du projet
 GARAGES_FILE   = os.path.join(os.path.dirname(__file__), "..", "garages.json")
 DASHBOARD_FILE = os.path.join(os.path.dirname(__file__), "..", "dashboard_movalib_v3.html")
 
-# ── Fenêtre d'analyse ──
-# Nombre de jours d'historique récupérés depuis Vapi
-JOURS_HISTORIQUE = 7
+# ── Période d'abonnement ──
+# Changer DUREE_PERIODE_JOURS à 30 pour passer au mensuel
+# (nécessite aussi un upgrade du plan Vapi pour l'historique)
+DUREE_PERIODE_JOURS = 14
+CREDITS_DEFAUT      = 20
 
-# Nombre maximum d'appels récents affichés par garage dans le détail
+# ── Fenêtre d'analyse par défaut (dashboard global) ──
+JOURS_HISTORIQUE   = 7
 MAX_APPELS_RECENTS = 10
-
-# Nombre maximum d'appels récupérés depuis l'API Vapi en une requête
-VAPI_LIMIT = 1000
+VAPI_LIMIT         = 1000
 
 # ── Seuils crédits (%) ──
-# Vert  : < SEUIL_JAUNE    → consommation normale
-# Jaune : SEUIL_JAUNE-79%  → à surveiller
-# Rouge : >= SEUIL_ROUGE   → rechargement recommandé
 SEUIL_ROUGE = 80
 SEUIL_JAUNE = 60
 
 # ── Numéros fréquents ──
-# Un numéro est marqué "hot" (rouge) s'il a appelé au moins ce nombre de fois
-SEUIL_FREQ = 5
-
-# Un numéro doit avoir appelé au moins ce nombre de fois pour apparaître dans la liste
+SEUIL_FREQ     = 5
 SEUIL_FREQ_MIN = 2
 
 # ── Jours de la semaine ──

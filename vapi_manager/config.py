@@ -1,17 +1,13 @@
 """
-config.py — Configuration et templates par défaut
-==================================================
-Contient toutes les variables d'environnement et les templates
-de prompt/first message utilisés lors de la création d'un assistant.
-
-{garage_name} est la variable remplacée par le vrai nom du garage
-avant chaque envoi vers l'API Vapi.
+config.py — Variables de configuration du vapi_manager
+========================================================
+Toutes les variables lues depuis le .env.
 """
 
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 # ── Clés API ──
 VAPI_API_KEY          = os.getenv("VAPI_API_KEY", "")
@@ -22,29 +18,27 @@ MOVALIB_API_KEY       = os.getenv("MOVALIB_API_KEY", "")
 
 # ── URLs ──
 VAPI_BASE_URL = "https://api.vapi.ai"
+SERVER_URL    = os.getenv("SERVER_URL", "")
 
-# ── Préfixe des assistants Movalib ──
+# ── Préfixe des assistants gérés ──
 MOVALIB_PREFIX = "MovAgent"
 
-# ── Chemin des fichiers de prompt ──
-# Ces fichiers sont la source de vérité pour le prompt et le first message.
-# Pour modifier le prompt → éditer prompts/system_prompt.md
-# Pour modifier le first message → éditer prompts/first_message.txt
-PROMPTS_DIR          = os.path.join(os.path.dirname(__file__), "..", "prompts")
-SYSTEM_PROMPT_FILE   = os.path.join(PROMPTS_DIR, "system_prompt.md")
-FIRST_MESSAGE_FILE   = os.path.join(PROMPTS_DIR, "first_message.txt")
+# ── Période d'abonnement par défaut ──
+DUREE_PERIODE_JOURS = 14
+CREDITS_DEFAUT      = 20
 
-# ── Chemin du fichier garages ──
-GARAGES_FILE = os.path.join(os.path.dirname(__file__), "..", "garages.json")
+# ── Fichiers ──
+PROMPTS_DIR        = os.path.join(os.path.dirname(__file__), "..", "prompts")
+SYSTEM_PROMPT_FILE = os.path.join(PROMPTS_DIR, "system_prompt.md")
+FIRST_MESSAGE_FILE = os.path.join(PROMPTS_DIR, "first_message.txt")
+GARAGES_FILE       = os.path.join(os.path.dirname(__file__), "..", "garages.json")
 
 
 def load_default_prompt() -> str:
-    """Charge le system prompt depuis prompts/system_prompt.md."""
     with open(SYSTEM_PROMPT_FILE, "r", encoding="utf-8") as f:
         return f.read()
 
 
 def load_default_first_message() -> str:
-    """Charge le first message depuis prompts/first_message.txt."""
     with open(FIRST_MESSAGE_FILE, "r", encoding="utf-8") as f:
         return f.read()

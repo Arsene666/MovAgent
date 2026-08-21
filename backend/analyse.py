@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from backend.config import (
     JOURS_HISTORIQUE, MAX_APPELS_RECENTS,
     SEUIL_ROUGE, SEUIL_JAUNE, SEUIL_FREQ, SEUIL_FREQ_MIN,
-    NOMS_JOURS
+    NOMS_JOURS, DUREE_PERIODE_JOURS, CREDITS_DEFAUT
 )
 
 TIMEZONE_FR = ZoneInfo("Europe/Paris")
@@ -47,13 +47,13 @@ def classifier_appel(call: dict) -> str:
             or (msg.get("function", {}) or {}).get("name", "")
             or ""
         )
-        if name == "create_appointment":
+        if name == "sendAppointment":
             a_rdv = True
-        if name == "send_sms":
+        if name == "sendMail":
             a_sms = True
     if a_rdv:
         return "rdv"
-    if a_sms:
+    if a_sms and not a_rdv:
         return "fallback"
     return "echec"
 
@@ -78,23 +78,26 @@ def statut_credits(pct: int) -> str:
     return "ok"
 
 
-def _construire_jours(date_debut: str = None, date_fin: str = None):
+def _construire_jours(date_debut: str = None, date_fin: str = None,
+                      periode_debut: str = None, periode_fin: str = None):
     """
     Construit la liste des jours de la période.
-    Si date_debut/date_fin sont fournis, utilise cette plage.
-    Sinon, utilise les 7 derniers jours glissants.
+    Priorité : periode_debut/periode_fin du garage > date_debut/date_fin du filtre > 7 derniers jours.
     """
     maintenant = datetime.now(TIMEZONE_FR)
 
-    if date_debut:
+    # Priorité 1 : période d'abonnement du garage (vue détail)
+    if periode_debut:
+        debut = datetime.strptime(periode_debut, "%Y-%m-%d").replace(tzinfo=TIMEZONE_FR)
+        fin   = datetime.strptime(periode_fin, "%Y-%m-%d").replace(tzinfo=TIMEZONE_FR) if periode_fin else maintenant
+    # Priorité 2 : filtre dates du dashboard global
+    elif date_debut:
         debut = datetime.strptime(date_debut, "%Y-%m-%d").replace(tzinfo=TIMEZONE_FR)
+        fin   = datetime.strptime(date_fin, "%Y-%m-%d").replace(tzinfo=TIMEZONE_FR) if date_fin else maintenant
+    # Priorité 3 : fenêtre glissante par défaut
     else:
         debut = maintenant - timedelta(days=JOURS_HISTORIQUE - 1)
-
-    if date_fin:
-        fin = datetime.strptime(date_fin, "%Y-%m-%d").replace(tzinfo=TIMEZONE_FR)
-    else:
-        fin = maintenant
+        fin   = maintenant
 
     # Construire la liste des jours entre debut et fin
     nb_jours = (fin.date() - debut.date()).days + 1
@@ -116,15 +119,17 @@ def _construire_jours(date_debut: str = None, date_fin: str = None):
 
 def analyser_appels(
     calls: list,
-    budget_semaine: float,
+    budget: float,
     date_debut: str = None,
     date_fin: str = None,
+    periode_debut: str = None,
+    periode_fin: str = None,
 ) -> dict:
     """
     Calcule toutes les statistiques d'un garage à partir de ses appels.
     Accepte une plage de dates optionnelle (YYYY-MM-DD).
     """
-    jours_labels, jours_noms = _construire_jours(date_debut, date_fin)
+    jours_labels, jours_noms = _construire_jours(date_debut, date_fin, periode_debut, periode_fin)
 
     calls_par_jour = {j: 0 for j in jours_labels}
     rdv_par_jour   = {j: 0 for j in jours_labels}
@@ -192,8 +197,8 @@ def analyser_appels(
             })
 
     tokens_pct = (
-        min(100, round((total_cout / budget_semaine) * 100))
-        if budget_semaine > 0 else 0
+        min(100, round((total_cout / budget) * 100))
+        if budget > 0 else 0
     )
 
     freq_list = [
@@ -221,7 +226,7 @@ def analyser_appels(
         "fallback_week":  total_fallback,
         "echec_week":     total_echec,
         "cout_week":      round(total_cout, 3),
-        "budget_semaine": budget_semaine,
+        "budget":         budget,
         "tokens":         tokens_pct,
         "duree_moy":      format_duree(duree_moy),
         "tx_succes":      tx_succes,

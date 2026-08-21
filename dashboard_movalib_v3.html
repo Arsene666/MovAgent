@@ -57,6 +57,14 @@ header {
 .g-stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .g-stat-sub.up { color: var(--vert-d); }
 
+/* PERIODE ABONNEMENT */
+.periode-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.periode-dates { font-size: 11px; color: var(--muted); }
+.periode-statut { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+.exp-vert   { background: var(--vert-l);  color: var(--vert-d); }
+.exp-orange { background: var(--jaune-l); color: var(--jaune-d); }
+.exp-rouge  { background: var(--red-l);   color: var(--red); }
+
 /* RESPONSIVE */
 
 /* GRILLE GARAGES */
@@ -415,7 +423,22 @@ function norm(g) {
       hot:   f.hot   || false,
       autre: f.autre || false,
     })),
+    periode_debut: g.periode_debut || null,
+    periode_fin:   g.periode_fin   || null,
+    budget:        g.budget        || null,
   };
+}
+
+function periodeExpire(periodeF) {
+  if (!periodeF) return false;
+  return new Date(periodeF) < new Date();
+}
+function periodeProche(periodeF) {
+  if (!periodeF) return false;
+  const fin = new Date(periodeF);
+  const dans3jours = new Date();
+  dans3jours.setDate(dans3jours.getDate() + 3);
+  return fin >= new Date() && fin <= dans3jours;
 }
 
 // ── GLOBAL BAND ──
@@ -450,7 +473,7 @@ function renderGarages() {
           <div class="card-name">${g.name}</div>
           <div class="card-city">📍 ${g.city}</div>
         </div>
-        <span class="status-pill ${danger?'pill-red':warn?'pill-warn':'pill-ok'}">${danger?'Attention':warn?'Surveiller':'Actif'}</span>
+        <span class="status-pill ${(periodeExpire(g.periode_fin)||g.tokens>=100)?'pill-red':(periodeProche(g.periode_fin)||g.tokens>=80)?'pill-warn':'pill-ok'}">${(periodeExpire(g.periode_fin)||g.tokens>=100)?'Inactif':(periodeProche(g.periode_fin)||g.tokens>=80)?'Attention':'Actif'}</span>
       </div>
 
       <div class="card-chart">
@@ -463,6 +486,9 @@ function renderGarages() {
           <div class="token-bar"><div class="token-fill ${danger?'t-red':warn?'t-orange':'t-green'}" style="width:${g.tokens}%"></div></div>
           <span class="token-pct ${danger?'pct-red':warn?'pct-orange':'pct-green'}">${g.tokens}%</span>
         </div>
+        ${g.periode_debut && g.periode_fin ? `<div class="periode-row">
+          <span class="periode-dates">${g.periode_debut} → ${g.periode_fin}</span>
+        </div>` : ''}
       </div>
 
       <div class="card-foot">
@@ -580,6 +606,33 @@ function openDetail(idx, section) {
   document.getElementById('m-sub').textContent = g.twilio + ' · ' + g.city;
 
   let body = '';
+
+  // Abonnement
+  if (g.periode_debut && g.periode_fin) {
+    const expire = periodeExpire(g.periode_fin);
+    const proche = periodeProche(g.periode_fin);
+    const inactif = expire || g.tokens >= 100;
+    const proche2 = !inactif && (proche || g.tokens >= 80);
+    const statut  = inactif ? 'Inactif' : proche2 ? 'Attention' : 'Actif';
+    const couleur = inactif ? 'red'     : proche2 ? 'orange'    : 'green';
+    body += `
+      <div class="modal-section">
+        <div class="modal-section-title">Abonnement</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
+          <span style="font-size:13px;color:var(--muted)">Période</span>
+          <span style="font-size:13px;font-weight:600">${g.periode_debut} → ${g.periode_fin}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
+          <span style="font-size:13px;color:var(--muted)">Budget</span>
+          <span style="font-size:13px;font-weight:600">$${g.cout_week.toFixed(2)} / $${g.budget ?? '—'}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0">
+          <span style="font-size:13px;color:var(--muted)">Statut</span>
+          <span class="periode-statut exp-${couleur === 'green' ? 'vert' : couleur === 'orange' ? 'orange' : 'rouge'}">${statut}</span>
+        </div>
+      </div>
+    `;
+  }
 
   // Stats
   body += `
