@@ -37,10 +37,9 @@ def get_all_assistants() -> list:
 
 
 def get_movalib_assistants() -> list:
-    """Récupère uniquement les assistants dont le nom commence par MOVALIB_PREFIX."""
+    """Récupère tous les aasistants."""
     return [
         a for a in get_all_assistants()
-        if a.get("name", "").startswith(MOVALIB_PREFIX)
     ]
 
 
@@ -157,6 +156,11 @@ def get_all_phone_numbers() -> list:
         r.raise_for_status()
         return r.json()
 
+def delete_phone_number(phone_number_id: str) -> list:
+    """Supprime définitivement un numéro de téléphone."""
+    with httpx.Client(timeout=30) as c:
+        r = c.delete(f"{VAPI_BASE_URL}/phone-number/{phone_number_id}", headers=vapi_headers())
+        r.raise_for_status()
 
 def update_keyterms(assistant_id: str, keyterms: list) -> dict:
     """

@@ -8,10 +8,13 @@ Si l'API Vapi change, c'est ici qu'on corrige.
 import json
 import httpx
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from backend.config import (
     VAPI_API_KEY, VAPI_BASE_URL,
     JOURS_HISTORIQUE, VAPI_LIMIT, GARAGES_FILE
 )
+
+TIMEZONE_FR = ZoneInfo("Europe/Paris")
 
 
 def vapi_headers() -> dict:
@@ -43,8 +46,8 @@ async def fetch_calls_periode(date_debut: str = None, date_fin: str = None) -> l
 
     if date_debut:
         since = datetime.strptime(date_debut, "%Y-%m-%d").replace(
-            tzinfo=timezone.utc
-        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+            hour=0, minute=0, second=0, tzinfo=TIMEZONE_FR
+        ).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     else:
         since = (
             maintenant - timedelta(days=JOURS_HISTORIQUE)
@@ -54,8 +57,8 @@ async def fetch_calls_periode(date_debut: str = None, date_fin: str = None) -> l
 
     if date_fin:
         until = datetime.strptime(date_fin, "%Y-%m-%d").replace(
-            hour=23, minute=59, second=59, tzinfo=timezone.utc
-        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+            hour=23, minute=59, second=59, tzinfo=TIMEZONE_FR
+        ).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         params["createdAtLe"] = until
 
     async with httpx.AsyncClient(timeout=60) as client:

@@ -15,7 +15,7 @@ from vapi_manager.config import (
 )
 from vapi_manager.api import (
     get_all_assistants, get_movalib_assistants, get_assistant,
-    create_assistant, update_assistant, delete_assistant,
+    create_assistant, update_assistant, delete_assistant, delete_phone_number,
     import_twilio_number, assign_assistant_to_number,
     update_keyterms, get_all_phone_numbers,
     update_assistant_phone_number,
@@ -103,7 +103,7 @@ def cmd_list():
     if not assistants:
         print(f"  Aucun assistant trouvé avec le préfixe '{MOVALIB_PREFIX}'.\n")
         return
-
+    
     # Mapping assistantId -> numéro Twilio
     try:
         phone_numbers = get_all_phone_numbers()
@@ -268,6 +268,7 @@ def cmd_create(garage_name: str, garage_id: str):
         "voice":                 template.get("voice", {}),
         "transcriber":           template.get("transcriber", {}),
         "firstMessage":          fm,
+        "backgroundSound":       template.get("backgroundSound", {}),
         "silenceTimeoutSeconds": template.get("silenceTimeoutSeconds", 10),
         "maxDurationSeconds":    template.get("maxDurationSeconds", 600),
         "endCallPhrases":        template.get("endCallPhrases", []),
@@ -277,7 +278,7 @@ def cmd_create(garage_name: str, garage_id: str):
             "staticIpAddressesEnabled": True
         },
     }
-
+    print(f"Back ground sound : {payload["backgroundSound"]}")
     nouvel = create_assistant(payload)
     assistant_id = nouvel.get("id", "")
 
@@ -315,11 +316,17 @@ def cmd_delete(assistant_id: str):
     a = get_assistant(assistant_id)
 
     print(f"\nSuppression définitive de : {a.get('name')} ({assistant_id})")
-    print("    Cette action est irréversible.\n")
+    print("  Cette action est irréversible.\n")
 
     if not _confirmer("Confirmer la suppression ?"):
         print("Annulé.\n")
         return
+
+    try:
+        phone_numbers = get_all_phone_numbers()
+        phone_number_id = next((pn.get("id", "-") for pn in phone_numbers if pn.get("assistantId") == assistant_id),"-")
+    except Exception:
+        phone_number_id = ""
 
     # ── Étape 1 - Dissocier l'assistant du numéro dans Vapi ──
     try:
@@ -335,9 +342,17 @@ def cmd_delete(assistant_id: str):
     # ── Étape 2 - Supprimer l'assistant dans Vapi ──
     try:
         delete_assistant(assistant_id)
-        print(f"  Assistant supprime dans Vapi")
+        print(f"  Assistant supprimé dans Vapi")
     except Exception as e:
-        print(f"  Erreur suppression Vapi : {e}")
+        print(f"  Erreur suppression de l'assistant Vapi : {e}")
+        return
+
+    # ── Étape 2 - Supprimer du numéro associé dans Vapi ──
+    try:
+        delete_phone_number(phone_number_id)
+        print(f"  Numéro associé supprimé dans Vapi")
+    except Exception as e:
+        print(f"  Erreur suppression du numéro de téléphone associé dans Vapi : {e}")
         return
 
     # ── Étape 3 - Supprimer le garage dans garages.json ──
@@ -446,7 +461,7 @@ def cmd_setup_garage(
         print("TWILIO_ACCOUNT_SID ou TWILIO_AUTH_TOKEN manquant dans .env")
         sys.exit(1)
 
-    nom_assistant = f"{MOVALIB_PREFIX}_{garage_name.replace(' ', '_')}"
+    nom_assistant = f"{garage_name}"
 
     print(f"\nConfiguration du garage : {garage_name}")
     print(f"   Numéro Twilio  : {twilio_number}")
@@ -494,6 +509,7 @@ def cmd_setup_garage(
             "voice":                 template.get("voice", {}),
             "transcriber":           template.get("transcriber", {}),
             "firstMessage":          fm,
+            "backgroundSound":       template.get("backgroundSound", "off"),
             "silenceTimeoutSeconds": template.get("silenceTimeoutSeconds", 10),
             "maxDurationSeconds":    template.get("maxDurationSeconds", 600),
             "endCallPhrases":        template.get("endCallPhrases", []),

@@ -393,6 +393,7 @@ function norm(g) {
     tokens:        g.tokens || 0,
     calls_week:    g.calls_week || 0,
     rdv_week:      g.rdv_week || 0,
+    partiel_week:  g.partiel_week || 0,
     fallback_week: g.fallback_week || 0,
     echec_week:    g.echec_week || 0,
     cout_week:     g.cout_week || 0,
@@ -401,7 +402,7 @@ function norm(g) {
     calls7:        g.calls7 || [0,0,0,0,0,0,0],
     jours:         g.jours || [],
     jours_noms:    g.jours_noms || [],
-    outcomes7:     g.outcomes7 || {rdv:[0,0,0,0,0,0,0],fallback:[0,0,0,0,0,0,0],echec:[0,0,0,0,0,0,0]},
+    outcomes7:     g.outcomes7 || {rdv:[0,0,0,0,0,0,0],partiel:[0,0,0,0,0,0,0],fallback:[0,0,0,0,0,0,0],echec:[0,0,0,0,0,0,0]},
     recent:        (g.recent || []).map(c => ({
       h:      c.heure  || c.h   || "—",
       dur:    c.duree  || c.dur || "—",
@@ -586,6 +587,7 @@ function openDetail(idx, section) {
     <div class="modal-stats">
       <div class="mstat"><div class="mstat-val">${g.calls_week}</div><div class="mstat-lbl">Appels semaine</div></div>
       <div class="mstat"><div class="mstat-val green">${g.rdv_week}</div><div class="mstat-lbl">RDV confirmés</div></div>
+      <div class="mstat"><div class="mstat-val" style="color:#64B4E6">${g.partiel_week}</div><div class="mstat-lbl">RDV partiels</div></div>
       <div class="mstat"><div class="mstat-val ${tx>=70?'green':tx>=50?'orange':'red'}">${tx}%</div><div class="mstat-lbl">Taux de succès</div></div>
       <div class="mstat"><div class="mstat-val">$${g.cout_week.toFixed(1)}</div><div class="mstat-lbl">Coût semaine</div></div>
       <div class="mstat"><div class="mstat-val">${g.duree_moy}</div><div class="mstat-lbl">Durée moyenne</div></div>
@@ -623,7 +625,7 @@ function openDetail(idx, section) {
               <td>${c.h || c.heure || '—'}</td>
               <td>${c.dur || c.duree || '—'}</td>
               <td class="${c.r==='rdv'?'tag-rdv':c.r==='fallback'?'tag-fb':'tag-ko'}">
-                ${c.r==='rdv'?'✓ RDV pris':c.r==='fallback'?'→ Transmis':'✗ Échec'}
+                ${c.r==='rdv'?'✓ RDV pris':c.r==='rdv_partiel'?'~ RDV partiel':c.r==='fallback'?'→ Transmis':'✗ Échec'}
               </td>
               <td style="color:var(--muted)">${c.c || c.cout || '—'}</td>
               <td style="color:var(--muted);font-size:11px">${c.caller || '—'}</td>
@@ -645,9 +647,10 @@ function openDetail(idx, section) {
       data: {
         labels: labels,
         datasets: [
-          { label:'RDV pris', data: g.outcomes7?.rdv || [], backgroundColor:'rgba(181,204,106,.8)', borderRadius:5, borderWidth:0 },
-          { label:'Transmis', data: g.outcomes7?.fallback || [], backgroundColor:'rgba(249,207,90,.8)', borderRadius:5, borderWidth:0 },
-          { label:'Échec',    data: g.outcomes7?.echec || [], backgroundColor:'rgba(229,62,62,.6)', borderRadius:5, borderWidth:0 },
+          { label:'RDV pris',    data: g.outcomes7?.rdv     || [], backgroundColor:'rgba(181,204,106,.8)', borderRadius:5, borderWidth:0 },
+          { label:'RDV partiel', data: g.outcomes7?.partiel  || [], backgroundColor:'rgba(100,180,230,.8)', borderRadius:5, borderWidth:0 },
+          { label:'Transmis',    data: g.outcomes7?.fallback || [], backgroundColor:'rgba(249,207,90,.8)', borderRadius:5, borderWidth:0 },
+          { label:'Échec',       data: g.outcomes7?.echec    || [], backgroundColor:'rgba(229,62,62,.6)', borderRadius:5, borderWidth:0 },
         ]
       },
       options: {

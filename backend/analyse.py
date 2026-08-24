@@ -37,23 +37,51 @@ def get_duree(call: dict) -> float:
 
 
 def classifier_appel(call: dict) -> str:
+    """
+    Classifie un appel selon les tools appelés et leur résultat.
+
+    - rdv          : sendAppointment appelé et réussi
+    - rdv_partiel  : sendAppointment réussi ET sendMail aussi (prestation partielle)
+    - fallback     : sendMail uniquement (pas de RDV possible)
+    - echec        : ni RDV ni SMS
+    """
     messages = call.get("messages", []) or []
-    a_rdv = False
-    a_sms = False
+    rdv_ok  = False
+    sms_ok  = False
+
     for msg in messages:
+        role = msg.get("role", "")
         name = (
             msg.get("name")
             or msg.get("toolName")
             or (msg.get("function", {}) or {}).get("name", "")
             or ""
         )
-        if name == "create_appointment":
-            a_rdv = True
-        if name == "send_sms":
-            a_sms = True
-    if a_rdv:
+
+        # On cherche les tool-call-result pour connaître le résultat
+        if role == "tool" and name == "sendAppointment":
+            # Vérifier si le résultat indique un succès
+            content = msg.get("content", "") or ""
+            result  = msg.get("result", "") or ""
+            texte   = str(content) + str(result)
+            # Un échec contient généralement error, failed, erreur, échec
+            if any(k in texte.lower() for k in ["error", "failed", "erreur", "échec", "exception"]):
+                pass  # sendAppointment échoué — on ne compte pas
+            else:
+                rdv_ok = True
+
+        elif role == "tool" and name == "sendMail":
+            content = msg.get("content", "") or ""
+            result  = msg.get("result", "") or ""
+            texte   = str(content) + str(result)
+            if not any(k in texte.lower() for k in ["error", "failed", "erreur", "échec", "exception"]):
+                sms_ok = True
+
+    if rdv_ok and sms_ok:
+        return "rdv_partiel"
+    if rdv_ok:
         return "rdv"
-    if a_sms:
+    if sms_ok:
         return "fallback"
     return "echec"
 
@@ -126,13 +154,15 @@ def analyser_appels(
     """
     jours_labels, jours_noms = _construire_jours(date_debut, date_fin)
 
-    calls_par_jour = {j: 0 for j in jours_labels}
-    rdv_par_jour   = {j: 0 for j in jours_labels}
-    fb_par_jour    = {j: 0 for j in jours_labels}
-    ko_par_jour    = {j: 0 for j in jours_labels}
+    calls_par_jour    = {j: 0 for j in jours_labels}
+    rdv_par_jour      = {j: 0 for j in jours_labels}
+    partial_par_jour  = {j: 0 for j in jours_labels}
+    fb_par_jour       = {j: 0 for j in jours_labels}
+    ko_par_jour       = {j: 0 for j in jours_labels}
 
     total_calls    = 0
     total_rdv      = 0
+    total_partiel  = 0
     total_fallback = 0
     total_echec    = 0
     total_duree    = 0.0
@@ -166,6 +196,13 @@ def analyser_appels(
             total_rdv += 1
             if jour_str and jour_str in rdv_par_jour:
                 rdv_par_jour[jour_str] += 1
+        elif result == "rdv_partiel":
+            total_rdv     += 1
+            total_partiel += 1
+            if jour_str and jour_str in rdv_par_jour:
+                rdv_par_jour[jour_str] += 1
+            if jour_str and jour_str in partial_par_jour:
+                partial_par_jour[jour_str] += 1
         elif result == "fallback":
             total_fallback += 1
             if jour_str and jour_str in fb_par_jour:
@@ -218,6 +255,7 @@ def analyser_appels(
     return {
         "calls_week":     total_calls,
         "rdv_week":       total_rdv,
+        "partiel_week":   total_partiel,
         "fallback_week":  total_fallback,
         "echec_week":     total_echec,
         "cout_week":      round(total_cout, 3),
@@ -230,6 +268,7 @@ def analyser_appels(
         "jours_noms":     jours_noms,
         "outcomes7": {
             "rdv":      list(rdv_par_jour.values()),
+            "partiel":  list(partial_par_jour.values()),
             "fallback": list(fb_par_jour.values()),
             "echec":    list(ko_par_jour.values()),
         },

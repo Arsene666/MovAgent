@@ -1,10 +1,18 @@
 [
   {
-    "twilio": "+33xxxxxxxxxx",
-    "name": "Garage Dupont",
+    "twilio": "+33162290414",
+    "name": "Test - Garage Dupont",
     "city": "Paris 11e",
     "garage_id": "185",
-    "phone_number_id": "",
+    "phone_number_id": "ce1e980d-e3cf-4343-9bae-44fcdbba3476",
+    "credits_semaine": 10
+  },
+  {
+    "twilio": "+33162290645",
+    "name": "Garage Martin",
+    "city": "Ville",
+    "garage_id": "176",
+    "phone_number_id": "f14a8739-0a78-48ba-aa7d-ee7f5e1a9cca",
     "credits_semaine": 10
   }
 ]
