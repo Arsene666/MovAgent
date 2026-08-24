@@ -111,6 +111,8 @@ Ouvrir : `http://localhost:8001`
 | `POST /api/garage/{twilio}/disable` | Désactive un garage via API |
 | `POST /api/garage/{twilio}/enable` | Réactive un garage via API |
 | `POST /api/garage/{twilio}/renouveler` | Renouvelle l'abonnement |
+| `POST /api/garage/creer`              | Crée un nouveau garage (formulaire dashboard) |
+| `POST /api/garage/{twilio}/supprimer` | Supprime un garage (bouton dashboard)         |
 
 ### Couleurs de la barre de crédits
 
@@ -129,6 +131,10 @@ Ouvrir : `http://localhost:8001`
 | Inactif (rouge) | Garage désactivé OU période expirée OU budget ≥ 100% |
 
 ---
+
+Le dashboard permet également de créer un nouveau garage via le bouton 
+"+ Nouveau garage" et de supprimer un garage existant via le bouton 
+"Supprimer" sur chaque carte.
 
 ## CLI — vapi_manager
 
@@ -171,7 +177,7 @@ python -m vapi_manager disable <id>
 python -m vapi_manager enable <id>
 ```
 
-> `disable` et `enable` modifient uniquement `garages.json` (champ `actif`).
+> `disable` et `enable` modifient uniquement `garages.json` (champ `actif`). Pas encode utilisé dans cette version de code
 > Aucune modification dans Vapi — le Server URL lit ce champ à chaque appel.
 
 ### Supprimer

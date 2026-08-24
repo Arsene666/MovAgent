@@ -35,8 +35,7 @@ def get_all_assistants() -> list:
 
 
 def get_movalib_assistants() -> list:
-    from vapi_manager.config import MOVALIB_PREFIX
-    return [a for a in get_all_assistants() if a.get("name", "").startswith(MOVALIB_PREFIX)]
+    return [a for a in get_all_assistants() if a.get("name", "")]
 
 
 def get_assistant(assistant_id: str) -> dict:
@@ -98,21 +97,20 @@ def import_twilio_number(
         return r.json()
 
 
-def set_phone_number_server_url(phone_number_id: str, server_url: str) -> dict:
+def assign_assistant_to_number(phone_number_id: str, assistant_id: str) -> dict:
     """
-    Configure le Server URL sur un numéro Twilio dans Vapi.
-    À chaque appel entrant, Vapi consulte ce Server URL pour décider
-    quel assistant utiliser et si l'appel doit être accepté.
+    Assigne un assistant à un numéro de téléphone Vapi.
+    Après cette opération, les appels entrants sur ce numéro
+    seront gérés par l'assistant spécifié.
     """
     with httpx.Client(timeout=30) as c:
         r = c.patch(
             f"{VAPI_BASE_URL}/phone-number/{phone_number_id}",
             headers=vapi_headers(),
-            json={"serverUrl": server_url},
+            json={"assistantId": assistant_id},
         )
         r.raise_for_status()
         return r.json()
-
 
 def get_all_phone_numbers() -> list:
     with httpx.Client(timeout=30) as c:
@@ -130,6 +128,13 @@ def update_assistant_phone_number(phone_number_id: str, assistant_id) -> dict:
         )
         r.raise_for_status()
         return r.json()
+
+
+def delete_phone_number(phone_number_id: str) -> list:
+    """Supprime définitivement un numéro de téléphone."""
+    with httpx.Client(timeout=30) as c:
+        r = c.delete(f"{VAPI_BASE_URL}/phone-number/{phone_number_id}", headers=vapi_headers())
+        r.raise_for_status()
 
 
 # ══════════════════════════════════════════════════════

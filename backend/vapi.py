@@ -86,9 +86,6 @@ def filtrer_appels_garage(calls: list, phone_number_id: str) -> list:
     result = []
     for c in calls:
         pid = c.get("phoneNumberId") or (c.get("phoneNumber", {}) or {}).get("id")
-        created = c.get("createdAt", "")[:10]
-        print(f"  Call {c.get('id','')[:8]} date={created} pid={pid} match={pid==phone_number_id}")
         if pid == phone_number_id:
             result.append(c)
-    print(f"  Total filtrés: {len(result)}/{len(calls)}")
     return result

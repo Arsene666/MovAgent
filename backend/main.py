@@ -11,12 +11,17 @@ Usage :
     uvicorn backend.main:app --host 0.0.0.0 --port 8001 --reload
 """
 
+
+
+import sys
 import json
+import subprocess
 from typing import Optional
 from datetime import date, timedelta
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from backend.config import (
     VAPI_API_KEY, SEUIL_ROUGE, SEUIL_JAUNE, DASHBOARD_FILE,
@@ -83,70 +88,6 @@ def _garage_actif(config: dict) -> bool:
     if periode_fin and periode_fin < date.today().isoformat():
         return False
     return True
-
-
-# ══════════════════════════════════════════════════════
-# SERVER URL — Vapi l'appelle à chaque appel entrant
-# ══════════════════════════════════════════════════════
-
-@app.post("/vapi/server-url")
-async def vapi_server_url(request: Request):
-    """
-    Appelé par Vapi au début de chaque appel entrant.
-    Vérifie que le garage est actif, la période valide et le budget disponible.
-    Retourne l'assistantId à utiliser pour cet appel uniquement.
-    """
-    data         = await request.json()
-    msg          = data.get("message", {})
-    message_type = msg.get("type", "")
-
-    if message_type != "assistant-request":
-        return {}
-
-    numero         = msg.get("phoneNumber", {}).get("number", "")
-    garages_config = _charger_garages()
-    garage         = next((g for g in garages_config if g["twilio"] == numero), None)
-
-    if not garage:
-        return {"error": {"message": "Garage non trouve"}}
-
-    # Vérifier désactivation manuelle
-    if not garage.get("actif", True):
-        return {"error": {"message": "Agent desactive"}}
-
-    # Vérifier période expirée
-    periode_fin = garage.get("periode_fin", "")
-    if periode_fin and periode_fin < date.today().isoformat():
-        return {"error": {"message": "Abonnement expire"}}
-
-    # Vérifier budget épuisé
-    try:
-        appels        = await fetch_calls_periode(
-            garage.get("periode_debut"),
-            garage.get("periode_fin")
-        )
-        appels_garage = filtrer_appels_garage(appels, garage["phone_number_id"])
-        stats         = analyser_appels(
-            appels_garage,
-            float(garage.get("credits", CREDITS_DEFAUT)),
-            periode_debut=garage.get("periode_debut"),
-            periode_fin=garage.get("periode_fin"),
-        )
-        if stats["tokens"] >= 100:
-            return {"error": {"message": "Budget epuise"}}
-    except Exception:
-        pass  # En cas d'erreur API Vapi, on laisse passer
-
-    # Tout est OK — retourner l'assistant pour cet appel uniquement
-    return {
-        "assistantId": garage.get("assistant_id"),
-        "assistantOverrides": {
-            "variableValues": {
-                "garage_name": garage["name"],
-                "garageId":    garage["garage_id"],
-            }
-        }
-    }
 
 
 # ══════════════════════════════════════════════════════
@@ -437,6 +378,82 @@ async def renouveler_garage(twilio_number: str):
         "actif":         True,
         "message":       "Abonnement renouvelé. L'agent accepte à nouveau les appels.",
     }
+
+class GarageCreate(BaseModel):
+    garage_name:   str
+    twilio_number: str
+    garage_id:     str
+    city:          str = ""
+    credits:       int = 20
+
+
+@app.post("/api/garage/creer")
+async def creer_garage(data: GarageCreate):
+    """
+    Crée un nouveau garage via vapi_manager setup-garage.
+    Appelle la commande CLI en sous-processus.
+    """
+    cmd = [
+        sys.executable, "-m", "vapi_manager",
+        "setup-garage",
+        data.garage_name,
+        data.twilio_number,
+        data.garage_id,
+        data.city,
+        str(data.credits),
+    ]
+    try:
+        result = subprocess.run(
+            cmd,
+            input="oui\n",
+            capture_output=True,
+            text=True,
+            timeout=60,
+            encoding="utf-8",
+            env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"},
+        )
+        if result.returncode != 0:
+            raise HTTPException(status_code=500, detail=result.stderr or result.stdout)
+        return {"status": "ok", "message": result.stdout}
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail="Timeout — la création a pris trop de temps")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/garage/{twilio_number:path}/supprimer")
+async def supprimer_garage(twilio_number: str):
+    """
+    Supprime un garage via vapi_manager delete.
+    Trouve l'assistant_id depuis garages.json puis appelle la commande CLI.
+    """
+    garages = charger_garages()
+    garage  = next((g for g in garages if g["twilio"] == twilio_number), None)
+    if not garage:
+        raise HTTPException(status_code=404, detail="Garage non trouvé")
+
+    assistant_id = garage.get("assistant_id", "")
+    if not assistant_id:
+        raise HTTPException(status_code=400, detail="assistant_id manquant dans garages.json")
+
+    cmd = [sys.executable, "-m", "vapi_manager", "delete", assistant_id]
+    try:
+        result = subprocess.run(
+            cmd,
+            input="oui\n",
+            capture_output=True,
+            text=True,
+            timeout=30,
+            encoding="utf-8",
+            env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"},
+        )
+        if result.returncode != 0:
+            raise HTTPException(status_code=500, detail=result.stderr or result.stdout)
+        return {"status": "ok", "message": result.stdout}
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail="Timeout")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/")

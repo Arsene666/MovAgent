@@ -1,11 +1,11 @@
 [
   {
     "twilio": "+33xxxxxxxxx",
-    "name": "Garage Dupont",
+    "name": "Test MovAgent - Garage Dupont",
     "city": "Paris 11e",
     "phone_number_id": "",
     "credits": 20,
-    "assistant_id":"",
+    "assistant_id": "",
     "periode_debut": "2026-08-16",
     "periode_fin": "2026-09-30",
     "garage_id": "185",

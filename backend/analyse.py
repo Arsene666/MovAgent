@@ -51,9 +51,12 @@ def classifier_appel(call: dict) -> str:
             a_rdv = True
         if name == "sendMail":
             a_sms = True
+
+    if a_rdv and a_sms:
+        return "rdv_partiel"
     if a_rdv:
         return "rdv"
-    if a_sms and not a_rdv:
+    if a_sms:
         return "fallback"
     return "echec"
 
@@ -131,13 +134,15 @@ def analyser_appels(
     """
     jours_labels, jours_noms = _construire_jours(date_debut, date_fin, periode_debut, periode_fin)
 
-    calls_par_jour = {j: 0 for j in jours_labels}
-    rdv_par_jour   = {j: 0 for j in jours_labels}
-    fb_par_jour    = {j: 0 for j in jours_labels}
-    ko_par_jour    = {j: 0 for j in jours_labels}
+    calls_par_jour   = {j: 0 for j in jours_labels}
+    rdv_par_jour     = {j: 0 for j in jours_labels}
+    partiel_par_jour = {j: 0 for j in jours_labels}
+    fb_par_jour      = {j: 0 for j in jours_labels}
+    ko_par_jour      = {j: 0 for j in jours_labels}
 
     total_calls    = 0
     total_rdv      = 0
+    total_partiel  = 0
     total_fallback = 0
     total_echec    = 0
     total_duree    = 0.0
@@ -171,6 +176,13 @@ def analyser_appels(
             total_rdv += 1
             if jour_str and jour_str in rdv_par_jour:
                 rdv_par_jour[jour_str] += 1
+        elif result == "rdv_partiel":
+            total_rdv     += 1
+            total_partiel += 1
+            if jour_str and jour_str in rdv_par_jour:
+                rdv_par_jour[jour_str] += 1
+            if jour_str and jour_str in partiel_par_jour:
+                partiel_par_jour[jour_str] += 1
         elif result == "fallback":
             total_fallback += 1
             if jour_str and jour_str in fb_par_jour:
@@ -223,6 +235,7 @@ def analyser_appels(
     return {
         "calls_week":     total_calls,
         "rdv_week":       total_rdv,
+        "partiel_week":   total_partiel,
         "fallback_week":  total_fallback,
         "echec_week":     total_echec,
         "cout_week":      round(total_cout, 3),
@@ -235,6 +248,7 @@ def analyser_appels(
         "jours_noms":     jours_noms,
         "outcomes7": {
             "rdv":      list(rdv_par_jour.values()),
+            "partiel":  list(partiel_par_jour.values()),
             "fallback": list(fb_par_jour.values()),
             "echec":    list(ko_par_jour.values()),
         },

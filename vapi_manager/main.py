@@ -42,14 +42,6 @@ Commandes disponibles :
   create "Nom" <garage_id>
       Crée uniquement un assistant sans importer de numéro.
 
-  disable <id>
-      Désactive un garage (actif=false dans garages.json).
-      Le Server URL refusera les prochains appels — messagerie vocale Twilio.
-
-  enable <id>
-      Réactive un garage (actif=true dans garages.json).
-      Le Server URL acceptera à nouveau les appels.
-
   update-prompt <fichier.md>
       Met à jour le prompt sur TOUS les assistants Movalib.
 
@@ -76,8 +68,6 @@ Exemples :
 
   python -m vapi_manager list
   python -m vapi_manager setup-garage "Garage Martin" +33123456789 185 "Paris 11e" 20
-  python -m vapi_manager disable 3e0f0f82
-  python -m vapi_manager enable 3e0f0f82
   python -m vapi_manager update-prompt prompts/system_prompt.md
   python -m vapi_manager update-keyterms <id> keyterms_stt.txt
   python -m vapi_manager delete 3e0f0f82
@@ -160,19 +150,6 @@ def main():
             city=city,
             credits_semaine=credits,
         )
-
-    elif cmd == "disable":
-        if len(sys.argv) < 3:
-            print("Usage : python -m vapi_manager disable <id>")
-            sys.exit(1)
-        cmd_disable(sys.argv[2])
-
-    elif cmd == "enable":
-        if len(sys.argv) < 3:
-            print("Usage : python -m vapi_manager enable <id>")
-            sys.exit(1)
-        cmd_enable(sys.argv[2])
-
     elif cmd == "rename":
         if len(sys.argv) < 4:
             print('Usage : python -m vapi_manager rename <id> "Nouveau nom"')

@@ -21,8 +21,8 @@ from vapi_manager.config import (
 )
 from vapi_manager.api import (
     get_all_assistants, get_movalib_assistants, get_assistant,
-    create_assistant, update_assistant, delete_assistant,
-    import_twilio_number, set_phone_number_server_url,
+    create_assistant, update_assistant, delete_assistant, delete_phone_number,
+    import_twilio_number, assign_assistant_to_number,
     update_keyterms, get_all_phone_numbers,
     update_assistant_phone_number,
 )
@@ -148,7 +148,7 @@ def cmd_list():
         actif  = garage.get("actif", True)
         statut = "Actif" if actif else "Inactif"
 
-        print(f"  {'─' * 55}")
+        print(f"  {'-' * 55}")
         print(f"  Nom       : {a.get('name', '-')}")
         print(f"  ID        : {aid}")
         print(f"  Statut    : {statut}")
@@ -254,6 +254,7 @@ def cmd_create(garage_name: str, garage_id: str):
         "voice":                 template.get("voice", {}),
         "transcriber":           template.get("transcriber", {}),
         "firstMessage":          fm,
+        "backgroundSound":       template.get("backgroundSound", {}),
         "silenceTimeoutSeconds": template.get("silenceTimeoutSeconds", 10),
         "maxDurationSeconds":    template.get("maxDurationSeconds", 600),
         "endCallPhrases":        template.get("endCallPhrases", []),
@@ -282,14 +283,17 @@ def cmd_setup_garage(
     twilio_number: str,
     garage_id: str,
     city: str = "",
-    credits_semaine: int = CREDITS_DEFAUT,
+    credits_semaine: int = 10,
 ):
     """
     Configure un nouveau garage en une seule commande :
-      1. Importe le numero Twilio dans Vapi (sans assistant assigne)
-      2. Cree l'assistant depuis le template (avec Static IPs)
-      3. Configure le Server URL sur le numero
-      4. Ajoute le garage dans garages.json avec tous les champs
+      1. Importe le numéro Twilio dans Vapi
+      2. Crée l'assistant depuis le template
+      3. Assigne l'assistant au numéro
+      4. Ajoute le garage dans garages.json
+
+    Les credentials Twilio sont lus depuis le .env :
+        TWILIO_ACCOUNT_SID et TWILIO_AUTH_TOKEN
     """
     _check_vapi()
     if not TEMPLATE_ASSISTANT_ID:
@@ -299,7 +303,7 @@ def cmd_setup_garage(
         print("TWILIO_ACCOUNT_SID ou TWILIO_AUTH_TOKEN manquant dans .env")
         sys.exit(1)
 
-    nom_assistant = f"{MOVALIB_PREFIX}_{garage_name.replace(' ', '_')}"
+    nom_assistant = f"{garage_name}"
 
     print(f"\nConfiguration du garage : {garage_name}")
     print(f"   Numero Twilio  : {twilio_number}")
@@ -308,31 +312,38 @@ def cmd_setup_garage(
     print(f"   Ville          : {city or '-'}")
     print(f"   Budget periode : ${credits_semaine}\n")
 
+    # Vérifier qu'un assistant avec ce nom n'existe pas déjà
     assistants = get_movalib_assistants()
     if any(a.get("name") == nom_assistant for a in assistants):
-        print(f"Un assistant nomme '{nom_assistant}' existe deja.")
+        print(f"Un assistant nommé '{nom_assistant}' existe déjà.")
+        print(f"   Lancer 'python -m vapi_manager list' pour voir tous les assistants.")
         return
 
-    if not _confirmer("Confirmer la configuration complete ?"):
-        print("Annule.\n")
+    if not _confirmer("Confirmer la configuration complète ?"):
+        print("Annulé.\n")
         return
 
-    # ── Étape 1 — Importer le numéro Twilio ──
-    print(f"\n  [1/4] Import du numero Twilio dans Vapi...")
+    # ── Étape 1 - Importer le numéro Twilio dans Vapi ──
+    print(f"\n  [1/4] Import du numéro Twilio dans Vapi...")
     try:
-        phone        = import_twilio_number(twilio_number, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, garage_name)
+        phone = import_twilio_number(
+            twilio_number=twilio_number,
+            twilio_account_sid=TWILIO_ACCOUNT_SID,
+            twilio_auth_token=TWILIO_AUTH_TOKEN,
+            label=garage_name,
+        )
         phone_number_id = phone.get("id", "")
-        print(f"  Numero importe - ID : {phone_number_id}")
+        print(f"  Numéro importé - ID : {phone_number_id}")
     except Exception as e:
-        print(f"  Erreur import numero : {e}")
+        print(f"  Erreur import numéro : {e}")
         return
 
-    # ── Étape 2 — Créer l'assistant ──
-    print(f"\n  [2/4] Creation de l'assistant...")
+    # ── Étape 2 - Créer l'assistant depuis le template ──
+    print(f"\n  [2/4] Création de l'assistant...")
     try:
-        template      = get_assistant(TEMPLATE_ASSISTANT_ID)
-        prompt        = _inject(load_default_prompt(), garage_name, garage_id)
-        fm            = _inject(load_default_first_message(), garage_name)
+        template       = get_assistant(TEMPLATE_ASSISTANT_ID)
+        prompt         = _inject(load_default_prompt(), garage_name, garage_id)
+        fm             = _inject(load_default_first_message(), garage_name)
         model_payload = _build_model_with_prompt(template, prompt)
 
         payload = {
@@ -341,6 +352,7 @@ def cmd_setup_garage(
             "voice":                 template.get("voice", {}),
             "transcriber":           template.get("transcriber", {}),
             "firstMessage":          fm,
+            "backgroundSound":       template.get("backgroundSound", "off"),
             "silenceTimeoutSeconds": template.get("silenceTimeoutSeconds", 10),
             "maxDurationSeconds":    template.get("maxDurationSeconds", 600),
             "endCallPhrases":        template.get("endCallPhrases", []),
@@ -350,27 +362,23 @@ def cmd_setup_garage(
                 "staticIpAddressesEnabled": True
             },
         }
-
-        nouvel       = create_assistant(payload)
+        nouvel = create_assistant(payload)
         assistant_id = nouvel.get("id", "")
         print(f"  Assistant cree - ID : {assistant_id}")
     except Exception as e:
-        print(f"  Erreur creation assistant : {e}")
+        print(f"  Erreur création assistant : {e}")
         return
 
-    # ── Étape 3 — Configurer le Server URL sur le numéro ──
-    print(f"\n  [3/4] Configuration du Server URL...")
-    if not SERVER_URL:
-        print(f"  Avertissement : SERVER_URL manquant dans .env - a configurer manuellement dans Vapi")
-    else:
-        try:
-            set_phone_number_server_url(phone_number_id, SERVER_URL)
-            print(f"  Server URL configure : {SERVER_URL}")
-        except Exception as e:
-            print(f"  Erreur Server URL : {e}")
-            return
+    # ── Étape 3 - Assigner l'assistant au numéro ──
+    print(f"\n  [3/4] Assignation de l'assistant au numéro...")
+    try:
+        assign_assistant_to_number(phone_number_id, assistant_id)
+        print(f"  Assistant assigné au numéro")
+    except Exception as e:
+        print(f"  Erreur assignation : {e}")
+        return
 
-    # ── Étape 4 — Ajouter dans garages.json ──
+    # ── Étape 4 - Ajouter dans garages.json ──
     print(f"\n  [4/4] Ajout dans garages.json...")
     try:
         garages = _charger_garages()
@@ -394,7 +402,7 @@ def cmd_setup_garage(
         return
 
     print(f"""
-{'─'*55}
+{'-'*55}
 Garage configure avec succes !
 
    Garage          : {garage_name}
@@ -403,7 +411,7 @@ Garage configure avec succes !
    Phone Number ID : {phone_number_id}
    Garage ID       : {garage_id}
    Static IPs      : 167.150.224.0/23
-{'─'*55}
+{'-'*55}
 
 Etape manuelle restante :
    Demander au garage de configurer le renvoi d'appel
@@ -483,47 +491,77 @@ def cmd_rename(assistant_id: str, nouveau_nom: str):
 
 def cmd_delete(assistant_id: str):
     """
-    Supprime definitivement un garage :
+    Supprime définitivement un assistant après double confirmation.
+    - Dissocie l'assistant du numéro Twilio dans Vapi
     - Supprime l'assistant dans Vapi
-    - Retire le garage de garages.json
+    - Supprime le numéro associé dans Vapi
+    - Supprime le garage dans garages.json
     """
     _check_vapi()
     a = get_assistant(assistant_id)
 
-    print(f"\nSuppression definitive de : {a.get('name')} ({assistant_id})")
-    print("    Cette action est irreversible.\n")
+    print(f"\nSuppression définitive de : {a.get('name')} ({assistant_id})")
+    print("  Cette action est irréversible.\n")
 
     if not _confirmer("Confirmer la suppression ?"):
-        print("Annule.\n")
+        print("Annulé.\n")
         return
 
-    # ── Étape 1 — Supprimer l'assistant dans Vapi ──
+    try:
+        phone_numbers = get_all_phone_numbers()
+        phone_number_id = next((pn.get("id", "-") for pn in phone_numbers if pn.get("assistantId") == assistant_id),"-")
+    except Exception:
+        phone_number_id = ""
+
+    # ── Étape 1 - Dissocier l'assistant du numéro dans Vapi ──
+    try:
+        phone_numbers = get_all_phone_numbers()
+        for pn in phone_numbers:
+            if pn.get("assistantId") == assistant_id:
+                update_assistant_phone_number(pn["id"], None)
+                print(f"  Numéro {pn.get('number')} dissocié de l'assistant")
+                break
+    except Exception as e:
+        print(f"  Impossible de dissocier le numéro : {e}")
+
+    # ── Étape 2 - Supprimer l'assistant dans Vapi ──
     try:
         delete_assistant(assistant_id)
-        print(f"  Assistant supprime dans Vapi")
+        print(f"  Assistant supprimé dans Vapi")
     except Exception as e:
-        print(f"  Erreur suppression Vapi : {e}")
+        print(f"  Erreur suppression de l'assistant Vapi : {e}")
         return
 
-    # ── Étape 2 — Supprimer le garage dans garages.json ──
+    # ── Étape 3 - Supprimer le numéro associé dans Vapi ──
     try:
-        garages     = _charger_garages()
-        garage_name = _extract_garage_name(a)
-        avant       = len(garages)
-        garages     = [g for g in garages if g.get("name") != garage_name]
+        delete_phone_number(phone_number_id)
+        print(f"  Numéro associé supprimé dans Vapi")
+    except Exception as e:
+        print(f"  Erreur suppression du numéro de téléphone associé dans Vapi : {e}")
+        return
+
+    # ── Étape 4 - Supprimer le garage dans garages.json ──
+    try:
+        import json
+        with open(GARAGES_FILE, "r", encoding="utf-8") as f:
+            garages = json.load(f)
+
+        avant = len(garages)
+        # On cherche le garage qui correspond à cet assistant
+        # via le nom de l'assistant -> nom du garage
+        garage_name = a.get("name", "").replace(f"{MOVALIB_PREFIX}_", "").replace("_", " ")
+        garages = [g for g in garages if g.get("name") != garage_name]
 
         if len(garages) < avant:
-            _sauvegarder_garages(garages)
-            print(f"  Garage '{garage_name}' supprime de garages.json")
+            with open(GARAGES_FILE, "w", encoding="utf-8") as f:
+                json.dump(garages, f, ensure_ascii=False, indent=2)
+            print(f"  Garage '{garage_name}' supprimé de garages.json")
         else:
-            print(f"  Garage non trouve dans garages.json - suppression manuelle peut etre necessaire")
+            print(f"  Garage non trouvé dans garages.json - suppression manuelle peut-être nécessaire")
     except Exception as e:
-        print(f"  Erreur mise a jour garages.json : {e}")
+        print(f"  Erreur mise à jour garages.json : {e}")
 
-    print(f"\nSuppression complete terminee.\n")
-    print(f"Etapes manuelles restantes :")
-    print(f"  - Liberer le numero dans Twilio si plus necessaire")
-    print(f"  - Demander au garage de desactiver le renvoi d'appel\n")
+    print(f"\nSuppression complète terminée.\n")
 
 
 def cmd_update_keyterms(assistant_id: str, fichier: str):
