@@ -177,7 +177,7 @@ python -m vapi_manager disable <id>
 python -m vapi_manager enable <id>
 ```
 
-> `disable` et `enable` modifient uniquement `garages.json` (champ `actif`). Pas encode utilisé dans cette version de code
+> `disable` et `enable` modifient uniquement `garages.json` (champ `actif`).
 > Aucune modification dans Vapi — le Server URL lit ce champ à chaque appel.
 
 ### Supprimer

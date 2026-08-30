@@ -145,13 +145,10 @@ def cmd_list():
         trans  = a.get("transcriber", {})
         garage = id_to_garage.get(aid, {})
         numero = garage.get("twilio", assistant_to_number.get(aid, "Aucun numero"))
-        actif  = garage.get("actif", True)
-        statut = "Actif" if actif else "Inactif"
 
         print(f"  {'-' * 55}")
         print(f"  Nom       : {a.get('name', '-')}")
         print(f"  ID        : {aid}")
-        print(f"  Statut    : {statut}")
         print(f"  Numero    : {numero}")
         print(f"  LLM       : {model.get('provider','-')} / {model.get('model','-')}")
         print(f"  Voix      : {voice.get('provider','-')} / {voice.get('voiceId','-')}")
@@ -261,6 +258,11 @@ def cmd_create(garage_name: str, garage_id: str):
         "endCallMessage":        template.get("endCallMessage", ""),
         "voicemailMessage":      template.get("voicemailMessage", ""),
         "hooks":                 template.get("hooks", []),
+        "artifactPlan": {
+            "recordingEnabled":      False,
+            "videoRecordingEnabled": False,
+            "pcapEnabled":           False,
+        },
         "server": {
             "staticIpAddressesEnabled": True
         },
@@ -358,6 +360,11 @@ def cmd_setup_garage(
             "endCallPhrases":        template.get("endCallPhrases", []),
             "endCallMessage":        template.get("endCallMessage", ""),
             "hooks":                 template.get("hooks", []),
+            "artifactPlan": {
+                "recordingEnabled":      False,
+                "videoRecordingEnabled": False,
+                "pcapEnabled":           False,
+            },
             "server": {
                 "staticIpAddressesEnabled": True
             },
@@ -393,7 +400,6 @@ def cmd_setup_garage(
             "credits":         credits_semaine,
             "periode_debut":   aujourd_hui.isoformat(),
             "periode_fin":     (aujourd_hui + timedelta(days=DUREE_PERIODE_JOURS)).isoformat(),
-            "actif":           True,
         })
         _sauvegarder_garages(garages)
         print(f"  Garage ajoute dans garages.json")
@@ -417,62 +423,6 @@ Etape manuelle restante :
    Demander au garage de configurer le renvoi d'appel
    sur non-reponse vers {twilio_number} cote operateur.
 """)
-
-
-def cmd_disable(assistant_id: str):
-    """
-    Desactive un garage en mettant actif=false dans garages.json.
-    Le Server URL refusera les prochains appels entrants.
-    L'assistant reste configure dans Vapi.
-    """
-    _check_vapi()
-    a      = get_assistant(assistant_id)
-    garages = _charger_garages()
-    garage_name = _extract_garage_name(a)
-    idx    = next((i for i, g in enumerate(garages) if g.get("name") == garage_name), None)
-
-    if idx is None:
-        print(f"Garage '{garage_name}' non trouve dans garages.json.")
-        return
-
-    print(f"\nDesactivation de : {a.get('name')}")
-    print(f"   Numero : {garages[idx].get('twilio', '-')}")
-
-    if not _confirmer("Confirmer la desactivation ?"):
-        print("Annule.\n")
-        return
-
-    garages[idx]["actif"] = False
-    _sauvegarder_garages(garages)
-    print(f"\nGarage desactive. Les prochains appels seront refuses par le Server URL.")
-    print(f"Pour reactivet : python -m vapi_manager enable {assistant_id}\n")
-
-
-def cmd_enable(assistant_id: str):
-    """
-    Reactive un garage en mettant actif=true dans garages.json.
-    Le Server URL acceptera à nouveau les appels entrants.
-    """
-    _check_vapi()
-    a           = get_assistant(assistant_id)
-    garages     = _charger_garages()
-    garage_name = _extract_garage_name(a)
-    idx         = next((i for i, g in enumerate(garages) if g.get("name") == garage_name), None)
-
-    if idx is None:
-        print(f"Garage '{garage_name}' non trouve dans garages.json.")
-        return
-
-    print(f"\nReactivation de : {a.get('name')}")
-    print(f"   Numero : {garages[idx].get('twilio', '-')}")
-
-    if not _confirmer("Confirmer la reactivation ?"):
-        print("Annule.\n")
-        return
-
-    garages[idx]["actif"] = True
-    _sauvegarder_garages(garages)
-    print(f"\nGarage reactive. Les prochains appels seront acceptes.\n")
 
 
 def cmd_rename(assistant_id: str, nouveau_nom: str):

@@ -54,7 +54,7 @@ def classifier_appel(call: dict) -> str:
 
     if a_rdv and a_sms:
         return "rdv_partiel"
-    if a_rdv:
+    if a_rdv :
         return "rdv"
     if a_sms:
         return "fallback"
@@ -233,20 +233,20 @@ def analyser_appels(
     tx_succes = round(total_rdv / total_calls * 100) if total_calls else 0
 
     return {
-        "calls_week":     total_calls,
-        "rdv_week":       total_rdv,
-        "partiel_week":   total_partiel,
-        "fallback_week":  total_fallback,
-        "echec_week":     total_echec,
-        "cout_week":      round(total_cout, 3),
+        "calls_periode":     total_calls,
+        "rdv_periode":       total_rdv,
+        "partiel_periode":   total_partiel,
+        "fallback_periode":  total_fallback,
+        "echec_periode":     total_echec,
+        "cout_periode":      round(total_cout, 3),
         "budget":         budget,
         "tokens":         tokens_pct,
         "duree_moy":      format_duree(duree_moy),
         "tx_succes":      tx_succes,
-        "calls7":         list(calls_par_jour.values()),
+        "calls_par_jour":         list(calls_par_jour.values()),
         "jours":          list(calls_par_jour.keys()),
         "jours_noms":     jours_noms,
-        "outcomes7": {
+        "outcomes_par_jour": {
             "rdv":      list(rdv_par_jour.values()),
             "partiel":  list(partiel_par_jour.values()),
             "fallback": list(fb_par_jour.values()),

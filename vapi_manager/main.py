@@ -13,7 +13,7 @@ from vapi_manager.commands import (
     cmd_update_prompt, cmd_update_first_message, cmd_update_one,
     cmd_create, cmd_rename, cmd_delete,
     cmd_update_keyterms, cmd_compare,
-    cmd_setup_garage, cmd_disable, cmd_enable,
+    cmd_setup_garage,
 )
 
 

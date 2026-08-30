@@ -496,6 +496,14 @@ function _updatePeriodeLabel() {
 }
 
 function appliquerFiltre() {
+  const debut = document.getElementById('date-debut').value;
+  const fin   = document.getElementById('date-fin').value;
+
+  if (debut && fin && fin < debut) {
+    alert('La date de fin doit être supérieure ou égale à la date de début.');
+    return;
+  }
+
   _updatePeriodeLabel();
   loadData();
 }
@@ -559,18 +567,19 @@ function norm(g) {
     city:          g.city,
     status:        g.status || "ok",
     tokens:        g.tokens || 0,
-    calls_week:    g.calls_week || 0,
-    rdv_week:      g.rdv_week || 0,
-    partiel_week:  g.partiel_week || 0,
-    fallback_week: g.fallback_week || 0,
-    echec_week:    g.echec_week || 0,
-    cout_week:     g.cout_week || 0,
+    calls_periode:    g.calls_periode || 0,
+    rdv_periode:      g.rdv_periode || 0,
+    partiel_periode:  g.partiel_periode || 0,
+    fallback_periode: g.fallback_periode || 0,
+    echec_periode:    g.echec_periode || 0,
+    cout_periode:     g.cout_periode    || 0,
+    cout_abonnement:  g.cout_abonnement || g.cout_periode || 0,
     duree_moy:     g.duree_moy || "—",
     last:          g.last || "—",
-    calls7:        g.calls7 || [0,0,0,0,0,0,0],
+    calls_par_jour:        g.calls_par_jour || [0,0,0,0,0,0,0],
     jours:         g.jours || [],
     jours_noms:    g.jours_noms || [],
-    outcomes7:     g.outcomes7 || {rdv:[0,0,0,0,0,0,0],partiel:[0,0,0,0,0,0,0],fallback:[0,0,0,0,0,0,0],echec:[0,0,0,0,0,0,0]},
+    outcomes_par_jour:     g.outcomes_par_jour || {rdv:[0,0,0,0,0,0,0],partiel:[0,0,0,0,0,0,0],fallback:[0,0,0,0,0,0,0],echec:[0,0,0,0,0,0,0]},
     recent:        (g.recent || []).map(c => ({
       h:      c.heure  || c.h   || "—",
       dur:    c.duree  || c.dur || "—",
@@ -604,14 +613,14 @@ function periodeProche(periodeF) {
 
 // ── GLOBAL BAND ──
 function renderGlobal() {
-  const tc = GARAGES.reduce((s,g)=>s+norm(g).calls_week,0);
-  const tr = GARAGES.reduce((s,g)=>s+norm(g).rdv_week,0);
+  const tc = GARAGES.reduce((s,g)=>s+norm(g).calls_periode,0);
+  const tr = GARAGES.reduce((s,g)=>s+norm(g).rdv_periode,0);
   const tp = Math.round(tr/(tc||1)*100);
-  const co = GARAGES.reduce((s,g)=>s+norm(g).cout_week,0);
+  const co = GARAGES.reduce((s,g)=>s+norm(g).cout_periode,0);
   document.getElementById('global-band').innerHTML = `
     <div class="g-stat"><div class="g-stat-label">Garages actifs</div><div class="g-stat-val">${GARAGES.length}</div><div class="g-stat-sub">Agents opérationnels</div></div>
     <div class="g-stat"><div class="g-stat-label">Appels</div><div class="g-stat-val">${tc}</div><div class="g-stat-sub up">↑ Tous garages</div></div>
-    <div class="g-stat"><div class="g-stat-label">RDV confirmés</div><div class="g-stat-val">${tr}</div><div class="g-stat-sub up">↑ ${tp}% de succès</div></div>
+    <div class="g-stat"><div class="g-stat-label">Demandes transmises</div><div class="g-stat-val">${tr}</div><div class="g-stat-sub up">↑ ${tp}% de transmission</div></div>
     <div class="g-stat"><div class="g-stat-label">Coût période</div><div class="g-stat-val">$${co.toFixed(2)}</div><div class="g-stat-sub">Tous garages</div></div>
   `;
 }
@@ -622,7 +631,7 @@ function renderGarages() {
   grid.innerHTML = '';
   GARAGES.forEach((raw, i) => {
     const g = norm(raw);
-    const tx = Math.round(g.rdv_week/(g.calls_week||1)*100);
+    const tx = Math.round(g.rdv_periode/(g.calls_periode||1)*100);
     const danger = g.tokens >= 80 || g.status === 'danger';
     const warn   = (g.tokens >= 60 && !danger) || g.status === 'warn';
     const card = document.createElement('div');
@@ -673,7 +682,7 @@ function renderGarages() {
           datasets: [
             {
               label: 'Appels',
-              data: g.calls7,
+              data: g.calls_par_jour,
               borderColor: color,
               backgroundColor: colorBg,
               borderWidth: 2.5,
@@ -688,7 +697,7 @@ function renderGarages() {
             },
             {
               label: 'RDV',
-              data: g.outcomes7.rdv,
+              data: g.outcomes_par_jour.rdv,
               borderColor: '#B5CC6A',
               backgroundColor: 'transparent',
               borderWidth: 2,
@@ -763,7 +772,7 @@ function renderGarages() {
 // ── MODAL DÉTAIL ──
 function openDetail(idx, section) {
   const g = norm(GARAGES[idx]);
-  const tx = Math.round(g.rdv_week/(g.calls_week||1)*100);
+  const tx = Math.round(g.rdv_periode/(g.calls_periode||1)*100);
   document.getElementById('m-title').textContent = g.name;
   document.getElementById('m-sub').textContent = g.twilio + ' · ' + g.city;
 
@@ -786,7 +795,7 @@ function openDetail(idx, section) {
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
           <span style="font-size:13px;color:var(--muted)">Budget</span>
-          <span style="font-size:13px;font-weight:600">$${g.cout_week.toFixed(2)} / $${g.budget ?? '—'}</span>
+          <span style="font-size:13px;font-weight:600">$${g.cout_abonnement.toFixed(2)} / $${g.budget ?? '—'}</span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0">
           <span style="font-size:13px;color:var(--muted)">Statut</span>
@@ -799,11 +808,11 @@ function openDetail(idx, section) {
   // Stats
   body += `
     <div class="modal-stats">
-      <div class="mstat"><div class="mstat-val">${g.calls_week}</div><div class="mstat-lbl">Appels semaine</div></div>
-      <div class="mstat"><div class="mstat-val green">${g.rdv_week}</div><div class="mstat-lbl">RDV confirmés</div></div>
-      <div class="mstat"><div class="mstat-val" style="color:#4BA3C7">${g.partiel_week}</div><div class="mstat-lbl">RDV partiels</div></div>
-      <div class="mstat"><div class="mstat-val ${tx>=70?'green':tx>=50?'orange':'red'}">${tx}%</div><div class="mstat-lbl">Taux de succès</div></div>
-      <div class="mstat"><div class="mstat-val">$${g.cout_week.toFixed(1)}</div><div class="mstat-lbl">Coût semaine</div></div>
+      <div class="mstat"><div class="mstat-val">${g.calls_periode}</div><div class="mstat-lbl">Appels</div></div>
+      <div class="mstat"><div class="mstat-val green">${g.rdv_periode}</div><div class="mstat-lbl">Demandes transmises</div></div>
+      <div class="mstat"><div class="mstat-val" style="color:#4BA3C7">${g.partiel_periode}</div><div class="mstat-lbl">Demandes partielles</div></div>
+      <div class="mstat"><div class="mstat-val ${tx>=70?'green':tx>=50?'orange':'red'}">${tx}%</div><div class="mstat-lbl">Taux de transmission</div></div>
+      <div class="mstat"><div class="mstat-val">$${g.cout_abonnement.toFixed(1)}</div><div class="mstat-lbl">Coût abonnement</div></div>
       <div class="mstat"><div class="mstat-val">${g.duree_moy}</div><div class="mstat-lbl">Durée moyenne</div></div>
       <div class="mstat"><div class="mstat-val ${g.tokens>=80?'red':g.tokens>=60?'orange':'green'}">${g.tokens}%</div><div class="mstat-lbl">Crédits Vapi</div></div>
     </div>
@@ -839,7 +848,7 @@ function openDetail(idx, section) {
               <td>${c.h || c.heure || '—'}</td>
               <td>${c.dur || c.duree || '—'}</td>
               <td class="${c.r==='rdv'?'tag-rdv':c.r==='rdv_partiel'?'tag-partial':c.r==='fallback'?'tag-fb':'tag-ko'}">
-                ${c.r==='rdv'?'✓ RDV pris':c.r==='rdv_partiel'?'~ RDV partiel':c.r==='fallback'?'→ Transmis':'✗ Échec'}
+                ${c.r==='rdv'?'✓ DM envoyée':c.r==='rdv_partiel'?'~ DM et Mail':c.r==='fallback'?'→ Mail transmis':'✗ Échec'}
               </td>
               <td style="color:var(--muted)">${c.c || c.cout || '—'}</td>
               <td style="color:var(--muted);font-size:11px">${c.caller || '—'}</td>
@@ -861,10 +870,10 @@ function openDetail(idx, section) {
       data: {
         labels: labels,
         datasets: [
-          { label:'RDV pris',    data: g.outcomes7?.rdv     || [], backgroundColor:'rgba(181,204,106,.8)', borderRadius:5, borderWidth:0 },
-          { label:'RDV partiel', data: g.outcomes7?.partiel  || [], backgroundColor:'rgba(75,163,199,.8)',  borderRadius:5, borderWidth:0 },
-          { label:'Transmis',    data: g.outcomes7?.fallback || [], backgroundColor:'rgba(249,207,90,.8)',  borderRadius:5, borderWidth:0 },
-          { label:'Échec',       data: g.outcomes7?.echec    || [], backgroundColor:'rgba(229,62,62,.6)',   borderRadius:5, borderWidth:0 },
+          { label:'DM envoyée',    data: g.outcomes_par_jour?.rdv     || [], backgroundColor:'rgba(181,204,106,.8)', borderRadius:5, borderWidth:0 },
+          { label:'DM et Mail', data: g.outcomes_par_jour?.partiel  || [], backgroundColor:'rgba(75,163,199,.8)',  borderRadius:5, borderWidth:0 },
+          { label:'Mail transmis',    data: g.outcomes_par_jour?.fallback || [], backgroundColor:'rgba(249,207,90,.8)',  borderRadius:5, borderWidth:0 },
+          { label:'Échec',       data: g.outcomes_par_jour?.echec    || [], backgroundColor:'rgba(229,62,62,.6)',   borderRadius:5, borderWidth:0 },
         ]
       },
       options: {

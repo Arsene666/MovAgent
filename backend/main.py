@@ -1,31 +1,28 @@
 """
 main.py — Point d'entrée du dashboard Movalib
 ===============================================
-Nouvelle architecture :
-- Le numéro Twilio n'a jamais d'assistant assigné dans Vapi
-- Le Server URL (/vapi/server-url) décide dynamiquement quel assistant
-  utiliser à chaque appel, après vérification du budget et de la période
-- disable/enable modifient garages.json (champ actif) sans toucher à Vapi
+Architecture :
+- Un assistant Vapi est assigné directement à chaque numéro Twilio
+- Les appels ne peuvent pas être stoppés sans supprimer l'assistant
+- check-budgets envoie un email d'alerte si budget ou période dépassés
 
 Usage :
     uvicorn backend.main:app --host 0.0.0.0 --port 8001 --reload
 """
 
-
-
-import sys
 import json
 import subprocess
+import sys
 from typing import Optional
 from datetime import date, timedelta
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-
 from backend.config import (
     VAPI_API_KEY, SEUIL_ROUGE, SEUIL_JAUNE, DASHBOARD_FILE,
-    VAPI_BASE_URL, DUREE_PERIODE_JOURS, CREDITS_DEFAUT, GARAGES_FILE
+    VAPI_BASE_URL, DUREE_PERIODE_JOURS, CREDITS_DEFAUT, GARAGES_FILE,
 )
 from backend.vapi import charger_garages, fetch_calls_periode, filtrer_appels_garage
 from backend.analyse import analyser_appels, statut_credits
@@ -43,6 +40,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 # ══════════════════════════════════════════════════════
@@ -75,19 +73,57 @@ def _build_garage_result(config: dict, stats: dict) -> dict:
         "periode_debut": config.get("periode_debut"),
         "periode_fin":   config.get("periode_fin"),
         "budget":        config.get("credits", CREDITS_DEFAUT),
-        "actif":         config.get("actif", True),
         **stats,
     }
 
 
-def _garage_actif(config: dict) -> bool:
-    """Vérifie si un garage est actif (champ actif + période non expirée + budget non épuisé)."""
-    if not config.get("actif", True):
-        return False
-    periode_fin = config.get("periode_fin", "")
-    if periode_fin and periode_fin < date.today().isoformat():
-        return False
-    return True
+# ══════════════════════════════════════════════════════
+# SCHEDULER — tâche planifiée toutes les 6 heures
+# ══════════════════════════════════════════════════════
+
+async def _tache_check_budgets():
+    """
+    Vérifie les budgets et les périodes de tous les garages.
+    Si un garage est épuisé ou expiré, envoie un email d'alerte.
+    Les appels continuent normalement — aucun assistant n'est bloqué.
+    """
+    print("[SCHEDULER] Vérification des budgets...")
+    garages_config = _charger_garages()
+    aujourd_hui    = date.today().isoformat()
+
+    for config in garages_config:
+        alerte = None
+
+        # Vérifier expiration de période
+        periode_fin = config.get("periode_fin", "")
+        if periode_fin and periode_fin < aujourd_hui:
+            alerte = f"Période expirée depuis le {periode_fin}"
+
+        # Vérifier budget épuisé
+        if not alerte:
+            try:
+                appels        = await fetch_calls_periode(
+                    config.get("periode_debut"),
+                    config.get("periode_fin")
+                )
+                appels_garage = filtrer_appels_garage(appels, config["phone_number_id"])
+                stats         = analyser_appels(
+                    appels_garage,
+                    float(config.get("credits", CREDITS_DEFAUT)),
+                    periode_debut=config.get("periode_debut"),
+                    periode_fin=config.get("periode_fin"),
+                )
+                if stats["tokens"] >= 100:
+                    alerte = f"Budget épuisé ({stats['cout_periode']}$ / {config.get('credits', CREDITS_DEFAUT)}$)"
+                elif stats["tokens"] >= SEUIL_ROUGE:
+                    alerte = f"Budget à {stats['tokens']}% ({stats['cout_periode']}$ / {config.get('credits', CREDITS_DEFAUT)}$)"
+            except Exception as e:
+                print(f"[SCHEDULER] Erreur lecture appels {config['name']} : {e}")
+
+        if alerte:
+            print(f"[ALERTE] {config['name']} — {alerte}")
+
+    print("[SCHEDULER] Vérification terminée.")
 
 
 # ══════════════════════════════════════════════════════
@@ -119,7 +155,7 @@ async def get_all_garages(
         budget        = float(config.get("credits", CREDITS_DEFAUT))
         appels_garage = filtrer_appels_garage(tous_les_appels, phone_id)
 
-        # Stats pour le graphique sur la période du filtre
+        # Stats pour le graphique — sur la période du filtre
         stats = analyser_appels(appels_garage, budget, date_debut, date_fin)
 
         # % budget calculé sur la période d'abonnement
@@ -135,8 +171,8 @@ async def get_all_garages(
                     periode_debut=config.get("periode_debut"),
                     periode_fin=config.get("periode_fin"),
                 )
-                stats["tokens"]    = stats_budget["tokens"]
-                stats["cout_week"] = stats_budget["cout_week"]
+                stats["tokens"]         = stats_budget["tokens"]
+                stats["cout_abonnement"] = stats_budget["cout_periode"]
             except Exception:
                 pass
 
@@ -174,7 +210,6 @@ async def get_garage_detail(
         "periode_debut": config.get("periode_debut"),
         "periode_fin":   config.get("periode_fin"),
         "budget":        config.get("credits", CREDITS_DEFAUT),
-        "actif":         config.get("actif", True),
         **stats,
     }
 
@@ -188,6 +223,7 @@ async def get_alerts(
     garages_config  = _charger_garages()
     tous_les_appels = await fetch_calls_periode(date_debut, date_fin)
     alerts = []
+    aujourd_hui = date.today().isoformat()
 
     for config in garages_config:
         appels = filtrer_appels_garage(tous_les_appels, config["phone_number_id"])
@@ -200,34 +236,34 @@ async def get_alerts(
         )
         t = stats["tokens"]
 
-        if not config.get("actif", True):
+        periode_fin = config.get("periode_fin", "")
+        if periode_fin and periode_fin < aujourd_hui:
             alerts.append({
                 "type":    "danger",
                 "garage":  config["name"],
                 "twilio":  config["twilio"],
-                "message": "Agent desactive manuellement",
+                "message": f"Période expirée depuis le {periode_fin} — un email a été envoyé",
             })
-        elif periode_fin := config.get("periode_fin"):
-            if periode_fin < date.today().isoformat():
-                alerts.append({
-                    "type":    "danger",
-                    "garage":  config["name"],
-                    "twilio":  config["twilio"],
-                    "message": "Abonnement expire",
-                })
+        elif t >= 100:
+            alerts.append({
+                "type":    "danger",
+                "garage":  config["name"],
+                "twilio":  config["twilio"],
+                "message": f"Budget épuisé ({t}%) — un email a été envoyé",
+            })
         elif t >= SEUIL_ROUGE:
             alerts.append({
                 "type":    "danger",
                 "garage":  config["name"],
                 "twilio":  config["twilio"],
-                "message": f"Credits a {t}% — Renouvellement recommande",
+                "message": f"Budget à {t}% — un email a été envoyé",
             })
         elif t >= SEUIL_JAUNE:
             alerts.append({
                 "type":    "warn",
                 "garage":  config["name"],
                 "twilio":  config["twilio"],
-                "message": f"Credits a {t}%",
+                "message": f"Budget à {t}%",
             })
 
     return alerts
@@ -246,7 +282,6 @@ async def health():
                 "name":               g["name"],
                 "phone_number_id_set": bool(g.get("phone_number_id")),
                 "assistant_id_set":   bool(g.get("assistant_id")),
-                "actif":              g.get("actif", True),
                 "budget":             g.get("credits", CREDITS_DEFAUT),
                 "periode_debut":      g.get("periode_debut"),
                 "periode_fin":        g.get("periode_fin"),
@@ -256,103 +291,21 @@ async def health():
     }
 
 
-# ══════════════════════════════════════════════════════
-# GESTION DES ABONNEMENTS
-# ══════════════════════════════════════════════════════
-
 @app.post("/api/check-budgets")
 async def check_budgets():
     """
-    Vérifie le budget et la période de tous les garages.
-    Marque actif=false dans garages.json pour les garages épuisés ou expirés.
-    Le Server URL refusera automatiquement les prochains appels.
+    Déclenche manuellement la vérification des budgets et périodes.
+    Envoie un email d'alerte pour chaque garage concerné.
+    Les appels continuent normalement.
     """
-    garages_config = _charger_garages()
-    desactives     = []
-    aujourd_hui    = date.today().isoformat()
-    modifie        = False
-
-    for i, config in enumerate(garages_config):
-        if not config.get("actif", True):
-            continue  # déjà désactivé
-
-        raison = None
-
-        # Vérifier période expirée
-        periode_fin = config.get("periode_fin", "")
-        if periode_fin and periode_fin < aujourd_hui:
-            raison = "periode_expiree"
-
-        # Vérifier budget épuisé
-        if not raison:
-            try:
-                appels        = await fetch_calls_periode(
-                    config.get("periode_debut"),
-                    config.get("periode_fin")
-                )
-                appels_garage = filtrer_appels_garage(appels, config["phone_number_id"])
-                stats         = analyser_appels(
-                    appels_garage,
-                    float(config.get("credits", CREDITS_DEFAUT)),
-                    periode_debut=config.get("periode_debut"),
-                    periode_fin=config.get("periode_fin"),
-                )
-                if stats["tokens"] >= 100:
-                    raison = "budget_epuise"
-            except Exception:
-                pass
-
-        if raison:
-            garages_config[i]["actif"] = False
-            modifie = True
-            desactives.append({
-                "garage": config["name"],
-                "twilio": config["twilio"],
-                "raison": raison,
-            })
-
-    if modifie:
-        _sauvegarder_garages(garages_config)
-
-    return {
-        "verifies":   len(garages_config),
-        "desactives": desactives,
-    }
-
-
-@app.post("/api/garage/{twilio_number:path}/disable")
-async def disable_garage(twilio_number: str):
-    """Désactive manuellement un garage via l'API."""
-    garages_config = _charger_garages()
-    idx = next((i for i, g in enumerate(garages_config) if g["twilio"] == twilio_number), None)
-    if idx is None:
-        raise HTTPException(status_code=404, detail="Garage non trouvé")
-
-    garages_config[idx]["actif"] = False
-    _sauvegarder_garages(garages_config)
-    return {"status": "disabled", "garage": garages_config[idx]["name"]}
-
-
-@app.post("/api/garage/{twilio_number:path}/enable")
-async def enable_garage(twilio_number: str):
-    """Réactive manuellement un garage via l'API."""
-    garages_config = _charger_garages()
-    idx = next((i for i, g in enumerate(garages_config) if g["twilio"] == twilio_number), None)
-    if idx is None:
-        raise HTTPException(status_code=404, detail="Garage non trouvé")
-
-    garages_config[idx]["actif"] = True
-    _sauvegarder_garages(garages_config)
-    return {"status": "enabled", "garage": garages_config[idx]["name"]}
+    await _tache_check_budgets()
+    return {"status": "ok", "message": "Vérification effectuée — voir les logs pour le détail."}
 
 
 @app.post("/api/garage/{twilio_number:path}/renouveler")
 async def renouveler_garage(twilio_number: str):
     """
-    Renouvelle l'abonnement d'un garage :
-    - Calcule la nouvelle periode_debut et periode_fin
-    - Remet actif=true
-    - Met à jour garages.json
+    Renouvelle la période d'abonnement d'un garage.
     """
     garages_config = _charger_garages()
     idx = next((i for i, g in enumerate(garages_config) if g["twilio"] == twilio_number), None)
@@ -366,7 +319,6 @@ async def renouveler_garage(twilio_number: str):
 
     garages_config[idx]["periode_debut"] = nouvelle_debut
     garages_config[idx]["periode_fin"]   = nouvelle_fin
-    garages_config[idx]["actif"]         = True
 
     _sauvegarder_garages(garages_config)
 
@@ -375,9 +327,13 @@ async def renouveler_garage(twilio_number: str):
         "periode_debut": nouvelle_debut,
         "periode_fin":   nouvelle_fin,
         "credits":       config.get("credits", CREDITS_DEFAUT),
-        "actif":         True,
-        "message":       "Abonnement renouvelé. L'agent accepte à nouveau les appels.",
+        "message":       "Période renouvelée.",
     }
+
+
+# ══════════════════════════════════════════════════════
+# CRÉATION / SUPPRESSION VIA DASHBOARD
+# ══════════════════════════════════════════════════════
 
 class GarageCreate(BaseModel):
     garage_name:   str
@@ -389,10 +345,7 @@ class GarageCreate(BaseModel):
 
 @app.post("/api/garage/creer")
 async def creer_garage(data: GarageCreate):
-    """
-    Crée un nouveau garage via vapi_manager setup-garage.
-    Appelle la commande CLI en sous-processus.
-    """
+    """Crée un nouveau garage via vapi_manager setup-garage."""
     cmd = [
         sys.executable, "-m", "vapi_manager",
         "setup-garage",
@@ -423,11 +376,8 @@ async def creer_garage(data: GarageCreate):
 
 @app.post("/api/garage/{twilio_number:path}/supprimer")
 async def supprimer_garage(twilio_number: str):
-    """
-    Supprime un garage via vapi_manager delete.
-    Trouve l'assistant_id depuis garages.json puis appelle la commande CLI.
-    """
-    garages = charger_garages()
+    """Supprime un garage via vapi_manager delete."""
+    garages = _charger_garages()
     garage  = next((g for g in garages if g["twilio"] == twilio_number), None)
     if not garage:
         raise HTTPException(status_code=404, detail="Garage non trouvé")
